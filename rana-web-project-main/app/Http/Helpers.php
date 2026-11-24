@@ -964,7 +964,15 @@ if (!function_exists('seller_base_carrier_list')) {
 
 function timezones()
 {
-    return Timezones::timezonesToArray();
+    $now = new DateTimeImmutable();
+    $zones = [];
+
+    foreach (DateTimeZone::listIdentifiers() as $name) {
+        $offset = $now->setTimezone(new DateTimeZone($name))->format('P');
+        $zones["(UTC$offset) $name"] = $name;
+    }
+
+    return $zones;
 }
 
 if (!function_exists('app_timezone')) {
@@ -1028,10 +1036,9 @@ if (!function_exists('static_asset')) {
 if (!function_exists('getBaseURL')) {
     function getBaseURL()
     {
-        $root = '//' . $_SERVER['HTTP_HOST'];
-        $root .= str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']);
+        $request = request();
 
-        return $root;
+        return '//' . $request->getHttpHost() . rtrim($request->getBasePath(), '/') . '/';
     }
 }
 
@@ -1087,7 +1094,25 @@ if (!function_exists('get_setting')) {
 
 function hex2rgba($color, $opacity = false)
 {
-    return Colorcodeconverter::convertHexToRgba($color, $opacity);
+    $hex = ltrim((string) $color, '#');
+    if (strlen($hex) === 3 && ctype_xdigit($hex)) {
+        $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+    }
+    if (strlen($hex) !== 6 || !ctype_xdigit($hex)) {
+        $hex = '000000';
+    }
+
+    $red = hexdec(substr($hex, 0, 2));
+    $green = hexdec(substr($hex, 2, 2));
+    $blue = hexdec(substr($hex, 4, 2));
+
+    if ($opacity === false) {
+        return "rgb($red, $green, $blue)";
+    }
+
+    $alpha = max(0, min(1, (float) $opacity));
+
+    return "rgba($red, $green, $blue, $alpha)";
 }
 
 if (!function_exists('isAdmin')) {

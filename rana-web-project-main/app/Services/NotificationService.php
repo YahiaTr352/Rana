@@ -95,7 +95,7 @@ class NotificationService
                     $message = CloudMessage::new()
                         ->withNotification($notification)
                         ->withData($data)
-                        ->withTarget('token', $token); // Targeting the individual token
+                        ->withToken($token); // Targeting the individual token
 
                     // $response = $this->notification->send($message);
                     $response = $this->notification->sendMulticast($message, $tokens);
@@ -139,7 +139,8 @@ class NotificationService
 
             foreach ($tokens as $token) {
                 try {
-                    $message = CloudMessage::withTarget('token', $token)
+                    $message = CloudMessage::new()
+                        ->withToken($token)
                         ->withNotification($notification)
                         ->withData($data);
                     $result = $this->notification->send($message);
