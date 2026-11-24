@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16.411" height="13.52" viewBox="0 0 16.411 13.52">
+  <g id="Group_69110" data-name="Group 69110" transform="translate(0.849 0.6)">
+    <g id="Icon_feather-arrow-down" data-name="Icon feather-arrow-down" transform="translate(8 0)">
+      <path id="Path_53358" data-name="Path 53358" d="M18,19.82V7.5" transform="translate(-14.643 -7.5)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"/>
+      <path id="Path_53359" data-name="Path 53359" d="M14.214,21.357,10.857,18,7.5,21.357" transform="translate(-7.5 -18)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"/>
+    </g>
+    <g id="Icon_feather-arrow-down-2" data-name="Icon feather-arrow-down">
+      <path id="Path_53358-2" data-name="Path 53358" d="M18,7.5V19.82" transform="translate(-14.643 -7.5)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"/>
+      <path id="Path_53359-2" data-name="Path 53359" d="M14.214,18l-3.357,3.357L7.5,18" transform="translate(-7.5 -9.037)" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2"/>
+    </g>
+  </g>
+</svg>

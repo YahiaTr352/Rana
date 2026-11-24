@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "166155423906",
+    "project_id": "ranasecret-4da32",
+    "storage_bucket": "ranasecret-4da32.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:166155423906:android:26ed9b32f2106091da47fb",
+        "android_client_info": {
+          "package_name": "com.ranasecret.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "166155423906-9eu6s17cfja5hth4l4gfuerqesjbaepa.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrq3WSFBEc_MJ29elxNR8n1XU4b5-Wtxc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "166155423906-9eu6s17cfja5hth4l4gfuerqesjbaepa.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

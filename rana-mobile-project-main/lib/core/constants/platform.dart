@@ -1,0 +1,3 @@
+enum PlatformType{
+  PHONE,TABLET,LARGETAB,SMALLTAB,PC
+}

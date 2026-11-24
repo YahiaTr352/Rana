@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ranasecret.app",
+      "sha256_cert_fingerprints": [
+        "33:22:26:7B:C7:46:9B:06:C4:57:9C:DF:71:C6:76:D9:B9:DF:AB:94:7B:47:A5:94:97:8C:40:71:10:1C:B9:73"
+      ]
+    }
+  }
+]
