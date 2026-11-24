@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use App\Http\Controllers\OTPVerificationController;
+use Illuminate\Contracts\Encryption\DecryptException;
 
 class VerificationController extends Controller
 {
@@ -81,17 +82,28 @@ class VerificationController extends Controller
         return back()->with('resent', true);
     }
 
-    public function verification_confirmation($code){
-        $user = User::where('verification_code', $code)->first();
-        if($user != null){
-            $user->email_verified_at = Carbon::now();
-            $user->save();
-            auth()->login($user, true);
-            flash(translate('Your email has been verified successfully'))->success();
+    public function verification_confirmation($code)
+    {
+        try {
+            // The email notification encrypts the user ID into the link.
+            $userId = decrypt($code);
+        } catch (DecryptException $exception) {
+            $userId = null;
         }
-        else {
+
+        $user = is_int($userId) || (is_string($userId) && ctype_digit($userId))
+            ? User::find($userId)
+            : null;
+
+        if (!$user || !hash_equals((string) $user->verification_code, $code)) {
             flash(translate('Sorry, we could not verifiy you. Please try again'))->error();
+            return redirect()->route('dashboard');
         }
+
+        $user->email_verified_at = Carbon::now();
+        $user->save();
+        auth()->login($user, true);
+        flash(translate('Your email has been verified successfully'))->success();
 
         if($user->user_type == 'seller') {
             return redirect()->route('seller.dashboard');

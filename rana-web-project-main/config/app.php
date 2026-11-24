@@ -28,6 +28,8 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
+    'dev_fixed_otp' => env('DEV_FIXED_OTP', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode

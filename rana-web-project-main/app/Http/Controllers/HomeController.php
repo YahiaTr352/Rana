@@ -32,6 +32,7 @@ use App\Mail\SecondEmailVerifyMailManager;
 use App\Models\DhlShipment;
 use App\Models\Faq;
 use App\Services\DHLExpressService;
+use App\Services\VerificationCode;
 use Illuminate\Support\Facades\Storage;
 
 class HomeController extends Controller
@@ -648,10 +649,11 @@ class HomeController extends Controller
     public function reset_password_with_code(Request $request)
     {
 
-        if (($user = User::where('email', $request->email)->where('verification_code', $request->code)->first()) != null) {
+        if (($user = VerificationCode::findUserForReset($request->email, $request->code)) != null) {
             if ($request->password == $request->password_confirmation) {
                 $user->password = Hash::make($request->password);
                 $user->email_verified_at = date('Y-m-d h:m:s');
+                $user->verification_code = null;
                 $user->save();
                 event(new PasswordReset($user));
                 auth()->login($user, true);

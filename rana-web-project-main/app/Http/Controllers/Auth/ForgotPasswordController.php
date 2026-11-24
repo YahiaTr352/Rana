@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Auth\Events\PasswordReset;
 use App\Models\User;
 use App\Mail\SecondEmailVerifyMailManager;
+use App\Services\VerificationCode;
 use App\Utility\SmsUtility;
 use Mail;
 
@@ -49,15 +50,17 @@ class ForgotPasswordController extends Controller
         if (filter_var($request->email, FILTER_VALIDATE_EMAIL)) {
             $user = User::where('email', $request->email)->first();
             if ($user != null) {
-                $user->verification_code = rand(100000,999999);
+                $user->verification_code = VerificationCode::issue();
                 $user->save();
 
-                $array['view'] = 'emails.verification';
-                $array['from'] = env('MAIL_FROM_ADDRESS');
-                $array['subject'] = translate('Password Reset');
-                $array['content'] = translate('Verification Code is').': '. $user->verification_code;
+                if (!VerificationCode::usesFixedCode()) {
+                    $array['view'] = 'emails.verification';
+                    $array['from'] = env('MAIL_FROM_ADDRESS');
+                    $array['subject'] = translate('Password Reset');
+                    $array['content'] = translate('Verification Code is').': '. $user->verification_code;
 
-                Mail::to($user->email)->send(new SecondEmailVerifyMailManager($array));
+                    Mail::to($user->email)->send(new SecondEmailVerifyMailManager($array));
+                }
 
                 return view('auth.passwords.reset');
             }

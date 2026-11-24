@@ -17,6 +17,7 @@ use Socialite;
 use App\Models\Cart;
 use App\Rules\Recaptcha;
 use App\Services\SocialRevoke;
+use App\Services\VerificationCode;
 
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -68,7 +69,7 @@ class AuthController extends Controller
             'email' => $request->register_by == 'email' ? $request->email_or_phone : '',
             'phone' => $request->register_by == 'phone' ? $request->email_or_phone : '',
             'password' => bcrypt($request->password),
-            'verification_code' => rand(100000, 999999)
+            'verification_code' => VerificationCode::issue()
         ]);
 
         $user->email_verified_at = null;
@@ -78,7 +79,7 @@ class AuthController extends Controller
             }
         }
 
-        if ($user->email_verified_at == null) {
+        if ($user->email_verified_at == null && !VerificationCode::usesFixedCode()) {
             $user->sendWelcomingEmail($user->name);
             if ($request->register_by == 'email') {
                 try {
@@ -98,21 +99,33 @@ class AuthController extends Controller
 
         return response()->json([
             'result' => true,
-            'data' => ['code' => $user->verification_code],
+            'data' => ['code' => VerificationCode::forSignupResponse($user->verification_code)],
             'message' => translate('Registration Successful. Please verify and log in to your account.')
         ], 201);
     }
 
     public function resendCode(Request $request)
     {
-        $user = User::where('email', $request->email)->first();
-        $user->verification_code = rand(100000, 999999);
+        $email = $request->email;
+        $user = is_string($email) && trim($email) !== ''
+            ? User::where('email', $email)->first()
+            : null;
+        if (!$user) {
+            return response()->json([
+                'result' => false,
+                'message' => translate('User is not found'),
+            ], 404);
+        }
 
-        if ($request->verify_by == 'email') {
-            $user->notify(new AppEmailVerificationNotification());
-        } else {
-            $otpController = new OTPVerificationController();
-            $otpController->send_code($user);
+        $user->verification_code = VerificationCode::issue();
+
+        if (!VerificationCode::usesFixedCode()) {
+            if ($request->verify_by == 'email') {
+                $user->notify(new AppEmailVerificationNotification());
+            } else {
+                $otpController = new OTPVerificationController();
+                $otpController->send_code($user);
+            }
         }
 
         $user->save();
@@ -125,9 +138,12 @@ class AuthController extends Controller
 
     public function confirmCode(Request $request)
     {
-        $user = User::where('email', $request->email)->first();
+        $email = $request->email;
+        $user = is_string($email) && trim($email) !== ''
+            ? User::where('email', $email)->first()
+            : null;
 
-        if ($user->verification_code == $request->verification_code) {
+        if ($user && VerificationCode::matches($user->verification_code, $request->verification_code)) {
             $user->email_verified_at = date('Y-m-d H:i:s');
             $user->verification_code = null;
             $user->save();

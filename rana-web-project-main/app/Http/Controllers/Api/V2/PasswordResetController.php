@@ -5,10 +5,8 @@ namespace App\Http\Controllers\Api\V2;
 use App\Notifications\AppEmailVerificationNotification;
 use Illuminate\Http\Request;
 use App\Models\User;
-use App\Models\PasswordReset;
-use App\Notifications\PasswordResetRequest;
-use Illuminate\Support\Str;
 use App\Http\Controllers\OTPVerificationController;
+use App\Services\VerificationCode;
 
 use Hash;
 
@@ -29,9 +27,10 @@ class PasswordResetController extends Controller
                 'message' => translate('User is not found')], 404);
         }
 
-        if ($user) {
-            $user->verification_code = rand(100000, 999999);
-            $user->save();
+        $user->verification_code = VerificationCode::issue();
+        $user->save();
+
+        if (!VerificationCode::usesFixedCode()) {
             if ($request->send_code_by == 'phone') {
 
                 $otpController = new OTPVerificationController();
@@ -49,8 +48,7 @@ class PasswordResetController extends Controller
 
     public function confirmReset(Request $request)
     {
-        $user = User::where('verification_code', $request->verification_code)
-        ->where('email', $request->email)->first();
+        $user = VerificationCode::findUserForReset($request->email, $request->verification_code);
 
         if ($user != null) {
             $user->verification_code = null;
@@ -84,14 +82,16 @@ class PasswordResetController extends Controller
                 'message' => translate('User is not found')], 404);
         }
 
-        $user->verification_code = rand(100000, 999999);
+        $user->verification_code = VerificationCode::issue();
         $user->save();
 
-        if ($request->verify_by == 'email') {
-            $user->notify(new AppEmailVerificationNotification());
-        } else {
-            $otpController = new OTPVerificationController();
-            $otpController->send_code($user);
+        if (!VerificationCode::usesFixedCode()) {
+            if ($request->verify_by == 'email') {
+                $user->notify(new AppEmailVerificationNotification());
+            } else {
+                $otpController = new OTPVerificationController();
+                $otpController->send_code($user);
+            }
         }
 
 

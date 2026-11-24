@@ -1,6 +1,12 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 abstract class API {
   //##########  Base Url  ##########
-  static const String baseUrl = 'https://ranasecret.com/api/v2/';
+  static const bool _useLocalApi =
+      kDebugMode && bool.fromEnvironment('RANA_LOCAL_API');
+  static const String baseUrl = _useLocalApi
+      ? 'http://127.0.0.1:8000/api/v2/'
+      : 'https://ranasecret.com/api/v2/';
 
   //
   static const String something = '';
