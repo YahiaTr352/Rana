@@ -1,0 +1,215 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ApiError, item, record, str } from '../lib/api';
+import { useAction } from '../lib/query';
+import { useRana } from '../lib/state';
+import { Button, Choice, Field, Heading, Label, Notice, RowView, TextButton, Top, colors, styles } from '../components/ui';
+
+const validEmail = (text: string) => /^\S+@\S+\.\S+$/.test(text);
+let passwordRecovery: { email: string; code: string } | undefined;
+
+function AuthPage({ title, subtitle, children, back = false }: {
+  title: string; subtitle?: string; children: ReactNode; back?: boolean;
+}) {
+  const { height } = useWindowDimensions();
+  return <SafeAreaView style={styles.page}>
+    {back && <Top title="" />}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.form, { paddingTop: back ? 24 : Math.min(height * 0.11, 100) }]}>
+      <Heading title={title} subtitle={subtitle} logo />
+      <View style={auth.fields}>{children}</View>
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+export function Login() {
+  const params = useLocalSearchParams<{ email?: string; verified?: string }>();
+  const { t, call, setSession, enterGuest } = useRana();
+  const [email, setEmail] = useState(params.email ?? '');
+  const [password, setPassword] = useState('');
+  const action = useAction();
+  const signIn = () => void action.run(async () => {
+    if (!validEmail(email.trim()) || !password) throw Error('valid_credentials');
+    try {
+      const response = await call('auth/login', { body: { email: email.trim(), password, fcm_token: null } });
+      const data = item(response);
+      const token = str(data.access_token);
+      if (!token) throw Error('request_failed');
+      await setSession({ token, user: record(data.user) });
+      router.replace('/home');
+    } catch (error) {
+      if (error instanceof ApiError && record(error.payload.data).verified === false) {
+        try { await call('auth/resend_code', { body: { email_or_phone: email.trim(), email: email.trim(), verify_by: 'email' } }); }
+        catch { /* The previous verification code can still be used. */ }
+        router.push({ pathname: '/verify', params: { email: email.trim() } });
+        return;
+      }
+      throw error;
+    }
+  });
+
+  return <AuthPage title={t('welcome')} subtitle={t('Login in to continue')}>
+    {!!params.verified && <Notice message={t(params.verified)} />}
+    <Field label={t('Email')} placeholder={t('Your Email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" />
+    <Field label={t('Password')} placeholder={t('Password')} value={password} onChangeText={setPassword} secret autoComplete="current-password" onSubmitEditing={signIn} />
+    <RowView style={{ justifyContent: 'flex-end' }}>
+      <TextButton title={t('Forget Password?')} onPress={() => router.push({ pathname: '/forgot-password', params: { email } })} />
+    </RowView>
+    {!!action.error && <Notice message={action.error} error />}
+    <Button title={t('Login')} onPress={signIn} loading={action.busy} />
+    <RowView style={auth.separator}><View style={styles.divider} /><Label>{t('or create a new account')}</Label><View style={styles.divider} /></RowView>
+    <Button title={t('Sign Up')} outline onPress={() => router.push('/sign-up')} />
+    <View style={auth.bottom}><TextButton title={t('Guest Skip')} onPress={() => {
+      void enterGuest().then(() => router.replace('/home'));
+    }} /></View>
+  </AuthPage>;
+}
+
+export function SignUp() {
+  const { t, call } = useRana();
+  const action = useAction();
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [accepted, accept] = useState(false);
+  const signUp = () => void action.run(async () => {
+    if (!first.trim() || !last.trim() || !validEmail(email.trim())) throw Error('required_fields');
+    if (password.length < 6) throw Error('password_length');
+    if (confirm !== password) throw Error('password_match');
+    if (!accepted) throw Error('accept_terms');
+    await call('auth/signup', {
+      body: { first_name: first.trim(), last_name: last.trim(), email_or_phone: email.trim(), password, password_confirmation: confirm, passowrd_confirmation: confirm, register_by: 'email' },
+    });
+    router.push({ pathname: '/verify', params: { email: email.trim() } });
+  });
+  return <AuthPage title={t('hello')} subtitle={t('create an account')}>
+    <Field label={t('First Name')} placeholder={t('First Name')} value={first} onChangeText={setFirst} autoCapitalize="words" autoComplete="given-name" />
+    <Field label={t('Last Name')} placeholder={t('Last Name')} value={last} onChangeText={setLast} autoCapitalize="words" autoComplete="family-name" />
+    <Field label={t('Email')} placeholder={t('Email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" />
+    <Field label={t('Password')} placeholder={t('Password')} value={password} onChangeText={setPassword} secret autoComplete="new-password" />
+    <Field label={t('Retype Password')} placeholder={t('Retype Password')} value={confirm} onChangeText={setConfirm} secret />
+    <Choice label={t('accept_terms')} active={accepted} onPress={() => accept(!accepted)} />
+    <RowView style={{ flexWrap: 'wrap' }}>
+      <TextButton title={t('terms')} onPress={() => router.push({ pathname: '/policy/[type]', params: { type: 'terms' } })} />
+      <TextButton title={t('privacy')} onPress={() => router.push({ pathname: '/policy/[type]', params: { type: 'privacy' } })} />
+    </RowView>
+    {!!action.error && <Notice message={action.error} error />}
+    <Button title={t('Sign Up')} onPress={signUp} loading={action.busy} />
+    <Label style={{ textAlign: 'center' }}>{t('Already have an account?')}</Label>
+    <Button title={t('Login')} outline onPress={() => router.replace('/login')} />
+  </AuthPage>;
+}
+
+export function ForgotPassword() {
+  const { email: initial } = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(initial ?? '');
+  const { call, t } = useRana();
+  const action = useAction();
+  const submit = () => void action.run(async () => {
+    if (!validEmail(email.trim())) throw Error('valid_email');
+    await call('auth/password/forget_request', { body: { email_or_phone: email.trim(), send_code_by: 'email' } });
+    router.push({ pathname: '/verify', params: { email: email.trim(), reset: '1' } });
+  });
+  return <AuthPage back title={t('forget password')} subtitle={t('please enter your email we will send a code to it')}>
+    <Field label={t('Email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" onSubmitEditing={submit} />
+    {!!action.error && <Notice message={action.error} error />}
+    <Button title={t('send_code')} onPress={submit} loading={action.busy} />
+  </AuthPage>;
+}
+
+export function Verify() {
+  const { email = '', reset } = useLocalSearchParams<{ email?: string; reset?: string }>();
+  const { call, t } = useRana();
+  const [code, setCode] = useState('');
+  const [deadline, setDeadline] = useState(() => Date.now() + 10000);
+  const [remaining, setRemaining] = useState(10);
+  const [notice, setNotice] = useState('');
+  const action = useAction();
+  useEffect(() => {
+    const tick = () => setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  const submit = () => void action.run(async () => {
+    if (!validEmail(email)) throw Error('valid_email');
+    if (!/^\d{6}$/.test(code)) throw Error('valid_code');
+    if (reset) {
+      passwordRecovery = { email, code };
+      router.replace('/reset-password');
+      return;
+    }
+    await call('auth/confirm_code', { body: { email, verification_code: code } });
+    router.replace({ pathname: '/login', params: { email, verified: 'account_verified' } });
+  });
+  const resend = () => void action.run(async () => {
+    const path = reset ? 'auth/password/resend_code' : 'auth/resend_code';
+    try {
+      await call(path, { body: { email, email_or_phone: email, verify_by: 'email' } });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 429)) throw error;
+      setDeadline(Date.now() + 120000);
+      throw error;
+    }
+    setDeadline(Date.now() + 120000);
+    setCode('');
+    setNotice(t('code_sent'));
+  });
+  return <AuthPage back title={t('verify account')} subtitle={t('code_sent')}>
+    <Label style={auth.email}>{email}</Label>
+    <Field label={t('verification_code')} value={code} onChangeText={value => setCode(value.replace(/\D/g, ''))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} style={auth.code} onSubmitEditing={submit} />
+    {!!notice && <Notice message={notice} />}
+    {!!action.error && <Notice message={action.error} error />}
+    <Button title={t('verify')} onPress={submit} loading={action.busy} />
+    <TextButton title={t('resend_code') + (remaining ? ' (' + remaining + ')' : '')} disabled={remaining > 0 || action.busy} onPress={resend} />
+  </AuthPage>;
+}
+
+export function ResetPassword() {
+  const recovery = passwordRecovery;
+  const { call, t } = useRana();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const action = useAction();
+  const submit = () => void action.run(async () => {
+    if (!recovery) throw Error('valid_code');
+    if (password.length < 6) throw Error('password_length');
+    if (password !== confirm) throw Error('password_match');
+    await call('auth/password/confirm_reset', { body: { email: recovery.email, password, verification_code: recovery.code, password_confirmation: confirm } });
+    passwordRecovery = undefined;
+    router.replace({ pathname: '/login', params: { email: recovery.email, verified: 'password_updated' } });
+  });
+  return <AuthPage back title={t('reset password')} subtitle={t('please enter new password')}>
+    {!recovery && <Button title={t('send_code')} outline onPress={() => router.replace('/forgot-password')} />}
+    <Field label={t('Password')} value={password} onChangeText={setPassword} secret autoComplete="new-password" />
+    <Field label={t('Retype Password')} value={confirm} onChangeText={setConfirm} secret onSubmitEditing={submit} />
+    {!!action.error && <Notice message={action.error} error />}
+    <Button title={t('reset password')} onPress={submit} loading={action.busy} disabled={!recovery} />
+  </AuthPage>;
+}
+
+export function RequireAccount({ children }: { children: ReactNode }) {
+  const { ready, session, t } = useRana();
+  if (!ready) return null;
+  if (session) return <>{children}</>;
+  return <View style={auth.requireAccount}>
+    <Heading logo title={t('Login in to continue')} />
+    <Button title={t('Login')} onPress={() => router.push('/login')} />
+    <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')}>
+      <Label style={{ textAlign: 'center', color: colors.gold }}>{t('Sign Up')}</Label>
+    </Pressable>
+  </View>;
+}
+
+const auth = StyleSheet.create({
+  form: { flexGrow: 1, paddingHorizontal: 30, paddingBottom: 30, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  fields: { paddingTop: 32, gap: 13 },
+  separator: { marginVertical: 3 },
+  bottom: { marginTop: 18, alignItems: 'center' },
+  email: { textAlign: 'center', color: colors.muted },
+  code: { textAlign: 'center', letterSpacing: 11, fontSize: 22 },
+  requireAccount: { padding: 20, gap: 16 },
+});

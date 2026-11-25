@@ -1,0 +1,248 @@
+import { type ReactNode, useState } from 'react';
+import {
+  ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
+  View, type TextInputProps, type TextProps, type ViewStyle, type StyleProp, useWindowDimensions,
+} from 'react-native';
+import { Image, type ImageSource, type ImageStyle } from 'expo-image';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { imageUrl } from '../lib/api';
+import { useRana } from '../lib/state';
+
+export const colors = {
+  gold: '#AE8249', black: '#101010', white: '#FFFFFF', background: '#F5F5F5',
+  border: '#E6E6E6', muted: '#545454', subtle: '#777777', red: '#BF3737', blueGray: '#BCC5CF',
+};
+
+export const art = {
+  splash: require('../../assets/logo.png'),
+  logo: require('../../assets/logo_without_name.png'),
+  banner: require('../../assets/images/backgroundSplash.png'),
+  brand: require('../../assets/images/brand_image.png'),
+  flash: require('../../assets/images/flash_image.png'),
+  person: require('../../assets/images/person_image_png.png'),
+  placeholder: require('../../assets/images/product_image.png'),
+  couponCard: require('../../assets/images/coupon_card.svg'),
+  stripe: require('../../assets/icons/strip icon.png'),
+  account: require('../../assets/icons/account.svg'),
+  address: require('../../assets/icons/address_icon.svg'),
+  brands: require('../../assets/icons/brands.svg'),
+  category: require('../../assets/icons/category.svg'),
+  coupon: require('../../assets/icons/coupon_icon.png'),
+  currency: require('../../assets/icons/currency.png'),
+  delete: require('../../assets/icons/delete_icon.svg'),
+  edit: require('../../assets/icons/edit_icon.svg'),
+  faq: require('../../assets/icons/faq_icon.svg'),
+  filter: require('../../assets/icons/filter_icon.svg'),
+  flashIcon: require('../../assets/icons/flash.svg'),
+  heart: require('../../assets/icons/love_outline_icon.svg'),
+  heartOn: require('../../assets/icons/love_icon.svg'),
+  home: require('../../assets/icons/homeDrawer.svg'),
+  logout: require('../../assets/icons/logOut.svg'),
+  newProducts: require('../../assets/icons/newProducts.svg'),
+  notification: require('../../assets/icons/notification_icon.svg'),
+  order: require('../../assets/icons/order_icon.svg'),
+  profile: require('../../assets/icons/profile.svg'),
+  search: require('../../assets/icons/search_icon.svg'),
+  setting: require('../../assets/icons/setting_icon.svg'),
+  shopping: require('../../assets/icons/shoppingBag.svg'),
+  star: require('../../assets/icons/ourStars.svg'),
+  support: require('../../assets/icons/support_icon.svg'),
+};
+
+export function Label({ style, weight = 'regular', ...props }: TextProps & { weight?: 'regular' | 'medium' | 'bold' }) {
+  const { rtl } = useRana();
+  const family = (rtl ? 'Cairo' : 'Montserrat') + { regular: 'Regular', medium: 'Medium', bold: 'Bold' }[weight];
+  return <Text {...props} style={[styles.label, { fontFamily: family, textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />;
+}
+
+export function RowView({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { rtl } = useRana();
+  return <View style={[styles.row, rtl && styles.reverse, style]}>{children}</View>;
+}
+
+export function Icon({ name, size = 22, color = colors.black }: {
+  name: keyof typeof Ionicons.glyphMap; size?: number; color?: string;
+}) {
+  return <Ionicons name={name} size={size} color={color} />;
+}
+
+export function IconButton({ name, label, onPress, color }: {
+  name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.iconButton}>
+    <Icon name={name} color={color} />
+  </Pressable>;
+}
+
+export function Photo({ value, fallback = art.placeholder, style, fit = 'cover', catalogMedia = false }: {
+  value?: unknown; fallback?: ImageSource | number; style?: StyleProp<ImageStyle>; fit?: 'cover' | 'contain' | 'fill'; catalogMedia?: boolean;
+}) {
+  const source = imageUrl(value, catalogMedia);
+  const [failed, setFailed] = useState<string>();
+  return <Image source={source && source !== failed ? { uri: source } : fallback} style={style}
+    contentFit={fit} loading={catalogMedia ? 'lazy' : undefined} onError={() => setFailed(source)} accessibilityIgnoresInvertColors />;
+}
+
+export function Button({ title, onPress, outline, loading, disabled, style }: {
+  title: string; onPress: () => void; outline?: boolean; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title}
+    accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading }}
+    disabled={loading || disabled} onPress={onPress}
+    style={({ pressed }) => [styles.button, outline && styles.outline, (pressed || disabled) && styles.faded, style]}>
+    {loading ? <ActivityIndicator color={outline ? colors.gold : colors.white} /> :
+      <Label weight="medium" style={[styles.buttonText, outline && styles.outlineText]}>{title}</Label>}
+  </Pressable>;
+}
+
+export function TextButton({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={styles.link}>
+    <Label weight="medium" style={{ color: disabled ? colors.subtle : colors.gold, textAlign: 'center' }}>{title}</Label>
+  </Pressable>;
+}
+
+export function Field({ label, secret, style, ...props }: TextInputProps & { label: string; secret?: boolean }) {
+  const { t, rtl } = useRana();
+  const [visible, show] = useState(false);
+  return <View style={styles.field}>
+    <Label weight="medium">{label}</Label>
+    <RowView style={styles.inputBox}>
+      <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.subtle}
+        secureTextEntry={secret && !visible} autoCapitalize={props.autoCapitalize ?? 'none'}
+        style={[styles.input, { fontFamily: rtl ? 'CairoRegular' : 'MontserratRegular', textAlign: rtl ? 'right' : 'left' }, props.multiline && styles.multiline, style]} />
+      {secret && <IconButton name={visible ? 'eye-outline' : 'eye-off-outline'} label={t(visible ? 'hide_password' : 'show_password')} onPress={() => show(!visible)} />}
+    </RowView>
+  </View>;
+}
+
+export function Heading({ title, subtitle, logo = false }: { title: string; subtitle?: string; logo?: boolean }) {
+  return <View style={styles.heading}>
+    {logo && <Image source={art.logo} contentFit="contain" style={styles.headingLogo} />}
+    <Label weight="bold" style={styles.title}>{title}</Label>
+    {!!subtitle && <Label style={styles.subtitle}>{subtitle}</Label>}
+  </View>;
+}
+
+export function Top({ title, right, onBack }: { title?: string; right?: ReactNode; onBack?: () => void }) {
+  const { rtl, t } = useRana();
+  return <RowView style={styles.top}>
+    <IconButton name={rtl ? 'chevron-forward' : 'chevron-back'} label={t('back')} onPress={onBack ?? (() => {
+      if (router.canGoBack()) router.back();
+      else router.replace('/home');
+    })} />
+    <Label numberOfLines={1} style={styles.topTitle} weight="bold">{title}</Label>
+    <View style={styles.topSide}>{right}</View>
+  </RowView>;
+}
+
+export function Page({ children, title, right, onBack, padded = true, refreshing, reload }: {
+  children: ReactNode; title?: string; right?: ReactNode; onBack?: () => void; padded?: boolean; refreshing?: boolean; reload?: () => void;
+}) {
+  return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.page}>
+    {title !== undefined && <Top title={title} right={right} onBack={onBack} />}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.grow, padded && styles.body]}
+      refreshControl={reload && <RefreshControl refreshing={!!refreshing} onRefresh={reload} tintColor={colors.gold} />}>
+      {children}
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+export function Notice({ message, error = false, retry }: { message: string; error?: boolean; retry?: () => void }) {
+  const { t } = useRana();
+  return <View accessibilityRole={error ? 'alert' : undefined} style={[styles.notice, error && styles.errorNotice]}>
+    <Label style={[styles.noticeText, error && { color: colors.red }]}>{message}</Label>
+    {!!retry && <TextButton title={t('retry')} onPress={retry} />}
+  </View>;
+}
+
+export function Result({ busy, error, reload, empty, children }: {
+  busy: boolean; error: string; reload: () => void; empty?: string; children?: ReactNode;
+}) {
+  if (busy) return <ActivityIndicator size="large" color={colors.gold} style={styles.spinner} />;
+  if (error) return <Notice message={error} error retry={reload} />;
+  if (empty) return <Notice message={empty} />;
+  return <>{children}</>;
+}
+
+export function Section({ title, action, children }: { title: string; action?: () => void; children: ReactNode }) {
+  const { t } = useRana();
+  return <View style={styles.section}>
+    <RowView style={styles.sectionTitle}>
+      <Label weight="bold" style={styles.sectionLabel}>{title}</Label>
+      {!!action && <TextButton title={t('see more')} onPress={action} />}
+    </RowView>
+    {children}
+  </View>;
+}
+
+export function MenuItem({ title, detail, icon, onPress }: {
+  title: string; detail?: string; icon?: ImageSource | number; onPress: () => void;
+}) {
+  const { rtl } = useRana();
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
+    <RowView style={styles.menuItem}>
+      {!!icon && <Image source={icon} contentFit="contain" style={styles.menuIcon} />}
+      <View style={styles.flex}><Label weight="medium">{title}</Label>{!!detail && <Label style={styles.muted}>{detail}</Label>}</View>
+      <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={colors.subtle} />
+    </RowView>
+  </Pressable>;
+}
+
+export function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: active }} onPress={onPress}>
+    <RowView style={[styles.choice, active && styles.choiceActive]}>
+      <Icon color={active ? colors.gold : colors.subtle} name={active ? 'radio-button-on' : 'radio-button-off'} size={20} />
+      <Label style={styles.flex}>{label}</Label>
+    </RowView>
+  </Pressable>;
+}
+
+export function ResponsiveWidth() {
+  const { width } = useWindowDimensions();
+  return Math.min(width, 600);
+}
+
+export const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.white },
+  grow: { flexGrow: 1 },
+  body: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
+  flex: { flex: 1 },
+  label: { fontSize: 14, color: colors.black, lineHeight: 22 },
+  muted: { color: colors.muted, fontSize: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  reverse: { flexDirection: 'row-reverse' },
+  iconButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 48, backgroundColor: colors.gold, borderRadius: 8, borderWidth: 1, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', padding: 8 },
+  outline: { backgroundColor: colors.white, borderColor: colors.blueGray },
+  faded: { opacity: 0.58 },
+  buttonText: { color: colors.white, textAlign: 'center', fontSize: 15 },
+  outlineText: { color: colors.black },
+  link: { minHeight: 36, paddingHorizontal: 6, justifyContent: 'center' },
+  field: { gap: 5 },
+  inputBox: { borderWidth: 1, borderColor: colors.blueGray, backgroundColor: colors.white, borderRadius: 8, minHeight: 48 },
+  input: { color: colors.black, flex: 1, minHeight: 46, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
+  multiline: { minHeight: 105, textAlignVertical: 'top' },
+  heading: { alignItems: 'center', gap: 7, paddingVertical: 7 },
+  headingLogo: { width: 70, height: 70 },
+  title: { fontSize: 25, lineHeight: 39, textAlign: 'center' },
+  subtitle: { color: colors.muted, fontSize: 14, textAlign: 'center' },
+  top: { height: 56, paddingHorizontal: 7, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
+  topTitle: { flex: 1, textAlign: 'center', fontSize: 17 },
+  topSide: { minWidth: 42, alignItems: 'center' },
+  notice: { padding: 18, marginVertical: 10, borderRadius: 8, alignItems: 'center', backgroundColor: colors.background },
+  errorNotice: { backgroundColor: '#FFF5F3' },
+  noticeText: { textAlign: 'center', color: colors.muted },
+  spinner: { margin: 24 },
+  section: { gap: 7 },
+  sectionTitle: { justifyContent: 'space-between' },
+  sectionLabel: { fontSize: 17 },
+  menuItem: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, minHeight: 51, paddingHorizontal: 4 },
+  menuIcon: { width: 24, height: 24 },
+  choice: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
+  choiceActive: { borderColor: colors.gold, backgroundColor: '#FAF6EF' },
+  panel: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 10, gap: 7 },
+  strong: { fontSize: 16 },
+  divider: { flex: 1, height: 1, backgroundColor: colors.border },
+});
