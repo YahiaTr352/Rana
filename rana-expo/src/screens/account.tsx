@@ -5,9 +5,11 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandMark, Reveal } from '../components/editorial';
-import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
+import { ShimmerBlock, ShimmerGroup } from '../components/shimmer';
+import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, MenuItem, Notice, Page, PaginationStatus, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
 import { ShopFeedback, useShopFeedback } from '../components/shop-feedback';
 import { backendUrl, htmlText, item, key, type Language, record, type Row, rows, str } from '../lib/api';
+import { useScrollPages } from '../lib/pagination';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
 import { RequireAccount } from './auth';
@@ -379,41 +381,64 @@ export function DeleteAccount() {
 
 function FavoritesContent() {
   const { t, call, changed, revision, currencyText } = useRana();
-  const load = useCallback(async (signal: AbortSignal) => rows(await call('wishlists', { signal })), [call]);
-  const query = useQuery(load, [], revision);
+  const request = useCallback((page: number, signal: AbortSignal) => call('wishlists', { signal, query: { page } }), [call]);
+  const query = useScrollPages(request, revision);
   const action = useAction();
   const remove = (id: unknown) => void action.run(async () => {
     await call('wishlists-remove-product', { query: { product_id: str(id) } });
     changed();
   });
-  return <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
+  return <ScrollView contentContainerStyle={styles.body} {...query.scrollEvents} scrollEventThrottle={16}
+    refreshControl={<RefreshControl refreshing={query.busy && !!query.items.length} onRefresh={query.reload} tintColor={colors.gold} />}>
     <Display>{t('favorite')}</Display>
     {!!action.error && <Notice message={action.error} error />}
-    <Result {...query}>
-      {!query.data.length && <View style={account.empty}>
+    {query.busy ? <ShimmerGroup style={account.savedSkeleton}>
+      {[0, 1, 2, 3].map(index => <View key={index} style={account.savedItem}>
+        <ShimmerBlock style={account.savedPhoto} />
+        <View style={account.savedDetails}>
+          <ShimmerBlock style={account.savedSkeletonName} />
+          <ShimmerBlock style={account.savedSkeletonPrice} />
+        </View>
+      </View>)}
+    </ShimmerGroup> : <Result {...query}>
+      {!query.items.length && <View style={account.empty}>
         <Icon name="heart-outline" color={colors.gold} size={32} />
         <Label style={account.center}>{t('no_favorites')}</Label>
         <Button title={t('shop_collections')} outline onPress={() => router.navigate('/discover')} />
       </View>}
       <RowView style={account.savedGrid}>
-      {query.data.map(entry => {
+      {query.items.map(entry => {
         const product = record(entry.product ?? entry);
         const title = str(product.name);
+        const category = str(product.category);
+        const rating = Number(product.rate ?? product.rating);
         return <View key={str(entry.id ?? product.id)} style={account.savedItem}>
-          <Pressable accessibilityRole="button" accessibilityLabel={title} style={styles.flex}
+          <Pressable accessibilityRole="button" accessibilityLabel={title}
+            style={({ pressed }) => [styles.flex, pressed && styles.faded]}
             onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(product.id) } })}>
             <Photo value={product.thumbnail_image} style={account.savedPhoto} catalogMedia />
             <View style={account.savedDetails}>
-              <Label weight="medium" numberOfLines={2}>{title}</Label>
-              <Label weight="bold" style={account.savedPrice}>{currencyText(product.base_price)}</Label>
+              {!!category && <Label numberOfLines={1} style={account.savedCategory}>{category}</Label>}
+              <Label weight="medium" numberOfLines={2} style={account.savedName}>{title}</Label>
+              <RowView style={account.savedMeta}>
+                <Label weight="bold" style={account.savedPrice}>{currencyText(product.base_price)}</Label>
+                {rating > 0 && <RowView style={account.savedRating}>
+                  <Icon name="star" color={colors.gold} size={11} />
+                  <Label style={account.savedCategory}>{rating.toFixed(1)}</Label>
+                </RowView>}
+              </RowView>
             </View>
           </Pressable>
-          <View style={account.savedRemove}><IconButton name="heart" color={colors.gold} label={t('remove') + ' ' + title}
-            onPress={() => remove(product.id)} /></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('remove') + ' ' + title}
+            accessibilityState={{ disabled: action.busy }} disabled={action.busy}
+            style={({ pressed }) => [account.savedRemove, pressed && styles.faded]} onPress={() => remove(product.id)}>
+            <Icon name="heart" color={colors.red} size={19} />
+          </Pressable>
         </View>;
       })}
       </RowView>
-    </Result>
+    </Result>}
+    <PaginationStatus {...query.next} />
   </ScrollView>;
 }
 
@@ -683,11 +708,20 @@ const account = StyleSheet.create({
   center: { textAlign: 'center' },
   empty: { alignItems: 'center', borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 23, gap: 15 },
   savedGrid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },
-  savedItem: { width: '48%', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
-  savedPhoto: { width: '100%', aspectRatio: 0.82, backgroundColor: colors.paper },
-  savedDetails: { padding: 10, gap: 4 },
-  savedPrice: { color: colors.gold, fontSize: 12 },
-  savedRemove: { position: 'absolute', top: 6, end: 6, backgroundColor: colors.white, borderRadius: 24 },
+  savedSkeleton: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  savedItem: { width: '48%', borderRadius: 21, padding: 5, overflow: 'hidden',
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  savedPhoto: { width: '100%', aspectRatio: 0.81, borderRadius: 16, backgroundColor: colors.paper },
+  savedDetails: { flex: 1, paddingHorizontal: 7, paddingTop: 8, paddingBottom: 5, gap: 4 },
+  savedCategory: { color: colors.muted, fontSize: 11, lineHeight: 15 },
+  savedName: { flex: 1, fontSize: 13, lineHeight: 19 },
+  savedMeta: { flexWrap: 'wrap', justifyContent: 'space-between', paddingTop: 4, gap: 4 },
+  savedPrice: { color: colors.espresso, fontSize: 13 },
+  savedRating: { gap: 3 },
+  savedRemove: { position: 'absolute', top: 10, end: 10, width: 44, height: 44, borderRadius: 24,
+    justifyContent: 'center', alignItems: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  savedSkeletonName: { height: 13, width: '78%', marginVertical: 3 },
+  savedSkeletonPrice: { height: 11, width: '45%', marginVertical: 3 },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0005', padding: 20 },
   dialog: { width: '100%', maxWidth: 460, padding: 20, gap: 10, borderRadius: 12, backgroundColor: colors.white },
   coupon: { backgroundColor: '#FAF6EF' },

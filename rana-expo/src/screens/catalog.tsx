@@ -1,6 +1,5 @@
 import { Children, type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { DrawerNavigationProp } from 'expo-router/drawer';
 import type { ParamListBase } from 'expo-router/react-navigation';
@@ -8,8 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BrandMark, EditorialCover, Reveal } from '../components/editorial';
 import { ProductGallery } from '../components/product-gallery';
-import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
-import { htmlText, item, key, record, type Row, rows, str } from '../lib/api';
+import { ProductCartButtons } from '../components/cart-add-flight';
+import { ShimmerBlock, ShimmerGroup } from '../components/shimmer';
+import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, Notice, Page, PaginationStatus, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
+import { htmlText, item, key, type Row, rows, str } from '../lib/api';
+import { useScrollPages } from '../lib/pagination';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
 
@@ -19,7 +21,6 @@ const sections = [
   { key: 'latest', title: 'new_products', path: 'products/new-arrived' },
 ];
 
-const skeletonImage = require('../../assets/images/loading.gif');
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 function HomeSection({ title, onPress, children }: { title: string; onPress?: () => void; children: React.ReactNode }) {
@@ -38,18 +39,38 @@ function HomeSection({ title, onPress, children }: { title: string; onPress?: ()
 
 function HomeSkeleton() {
   const { t } = useRana();
-  return <View accessibilityLabel={t('loading')} accessibilityState={{ busy: true }}>
-    <HomeSection title={t('categories')}>
-      <RowView style={catalog.categorySkeleton}>{[0, 1, 2].map(index =>
-        <Image key={index} source={skeletonImage} contentFit="fill" style={catalog.circle} />)}</RowView>
+  return <ShimmerGroup>
+    <HomeSection title={t('new_products')}>
+      <View style={catalog.homeProductList}><ProductSkeletonGrid /></View>
     </HomeSection>
-    {sections.slice(0, 2).map(section => <HomeSection key={section.key} title={t(section.title)}>
+    <HomeSection title={t('explore_categories')}>
+      <View style={catalog.homeCategoryList}><Horizontal>{[0, 1, 2].map(index =>
+        <CategorySkeleton key={index} compact />)}</Horizontal></View>
+    </HomeSection>
+    <HomeSection title={t('featured_products')}>
       <View style={catalog.homeProductList}>
-        <Horizontal>{[0, 1, 2].map(index =>
-          <Image key={index} source={skeletonImage} contentFit="fill" style={[catalog.narrow, catalog.productImage, catalog.productSkeleton]} />)}</Horizontal>
+        <Horizontal>{[0, 1, 2].map(index => <ProductSkeletonCard key={index} narrow />)}</Horizontal>
       </View>
-    </HomeSection>)}
+    </HomeSection>
+  </ShimmerGroup>;
+}
+
+function ProductSkeletonCard({ narrow }: { narrow?: boolean }) {
+  const { width } = useWindowDimensions();
+  const railWidth = Math.min(212, Math.max(118, (width - 42) * 0.49));
+  return <View style={[catalog.product, narrow && { width: railWidth }]}>
+    <ShimmerBlock style={catalog.skeletonPhoto} />
+    <View style={catalog.productText}>
+      <ShimmerBlock style={catalog.skeletonLine} />
+      <ShimmerBlock style={catalog.skeletonShort} />
+    </View>
   </View>;
+}
+
+function ProductSkeletonGrid() {
+  return <RowView style={catalog.grid}>
+    {[0, 1, 2, 3].map(index => <ProductSkeletonCard key={index} />)}
+  </RowView>;
 }
 
 const productKey = (product: Row) => str(product.id) || str(product.slug);
@@ -122,12 +143,40 @@ function Horizontal({ children }: { children: React.ReactNode }) {
   </ScrollView>;
 }
 
-function CategoryTile({ entry, small = false, onPress }: { entry: Row; small?: boolean; onPress?: () => void }) {
+function CategoryTile({ entry, onPress }: { entry: Row; onPress: () => void }) {
   const title = str(entry.name ?? entry.title);
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} style={small ? catalog.circleTile : catalog.tile} onPress={onPress}>
-    <Photo value={entry.banner ?? entry.icon ?? entry.logo ?? entry.image ?? entry.photo ?? entry.avatar} style={small ? catalog.circle : catalog.tileImage} fit={small ? 'cover' : 'contain'} catalogMedia />
-    <Label numberOfLines={small ? 1 : 2} style={small ? catalog.homeCategoryTitle : catalog.center} weight={small ? 'regular' : 'medium'}>{title}</Label>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} style={catalog.tile} onPress={onPress}>
+    <Photo value={categoryPhoto(entry)} style={catalog.tileImage} fit="contain" catalogMedia />
+    <Label numberOfLines={2} style={catalog.center} weight="medium">{title}</Label>
   </Pressable>;
+}
+
+const categoryPhoto = (entry: Row) => [entry.banner, entry.icon, entry.logo, entry.image, entry.photo, entry.avatar].find(value => !!str(value));
+
+function BrowseCategory({ entry, compact = false }: { entry: Row; compact?: boolean }) {
+  const { rtl } = useRana();
+  const title = str(entry.name ?? entry.title);
+  return <Pressable accessibilityRole="button" accessibilityLabel={title}
+    style={({ pressed }) => [catalog.browseCard, compact && catalog.browseCompact, pressed && catalog.cardPressed]}
+    onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title } })}>
+    <Photo value={categoryPhoto(entry)} style={catalog.browsePhoto} catalogMedia />
+    <RowView style={[catalog.browseCaption, directionStyle(rtl ? 'rtl' : 'ltr')]}>
+      <Label weight="medium" numberOfLines={compact ? 1 : 2} style={[styles.flex, catalog.browseTitle]}>{title}</Label>
+      <View style={catalog.browseArrow}>
+        <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={13} color={colors.espresso} />
+      </View>
+    </RowView>
+  </Pressable>;
+}
+
+function CategorySkeleton({ compact = false }: { compact?: boolean }) {
+  return <View style={[catalog.browseCard, compact && catalog.browseCompact]}>
+    <ShimmerBlock style={catalog.browsePhoto} />
+    <RowView style={catalog.browseCaption}>
+      <ShimmerBlock style={catalog.categoryLine} />
+      <ShimmerBlock style={catalog.browseArrow} />
+    </RowView>
+  </View>;
 }
 
 function sliders(value: Row): Row[] {
@@ -228,8 +277,8 @@ export function Home() {
       {query.busy ? <HomeSkeleton /> : <Result {...query}>
         <HomeCollection section={sections[2]} response={latest} reload={query.reload} />
         <HomeSection title={t('explore_categories')} onPress={() => router.push('/categories')}>
-          {categories ? <View style={catalog.homeCategoryList}><Horizontal>{rows(categories).slice(0, 4).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
-            onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal></View> :
+          {categories ? <View style={catalog.homeCategoryList}><Horizontal>{rows(categories).slice(0, 4).map(entry =>
+            <BrowseCategory key={str(entry.id)} entry={entry} compact />)}</Horizontal></View> :
             <Notice message={t('request_failed')} retry={query.reload} error />}
         </HomeSection>
         <HomeSection title={t('editorial_stories')}><View style={catalog.homeProductList}><EditorialStories /></View></HomeSection>
@@ -253,13 +302,13 @@ function CatalogShortcut({ title, icon, onPress }: { title: string; icon: 'grid-
 }
 
 export function Discover() {
-  const { call, t, rtl } = useRana();
+  const { call, t } = useRana();
   const [search, setSearch] = useState('');
   const load = useCallback(async (signal: AbortSignal) => rows(await call('categories', { signal })), [call]);
   const categories = useQuery(load, []);
   const submit = () => router.push({ pathname: '/products', params: { search: search.trim() } });
   return <ScrollView style={styles.page} contentContainerStyle={catalog.discoverBody} keyboardShouldPersistTaps="handled"
-    refreshControl={<RefreshControl refreshing={categories.busy} onRefresh={categories.reload} />}>
+    refreshControl={<RefreshControl refreshing={categories.busy && !!categories.data.length} onRefresh={categories.reload} tintColor={colors.gold} />}>
     <View style={catalog.discoverIntro}>
       <BrandMark />
       <Display style={catalog.discoverTitle}>{t('discover_title')}</Display>
@@ -271,21 +320,12 @@ export function Discover() {
         placeholder={t('search_products')} onChangeText={setSearch} keyboardType="web-search" returnKeyType="search" onSubmitEditing={submit} /></View>
     </RowView>
     <Section title={t('explore_categories')}>
-      <Result {...categories} empty={!categories.data.length ? t('empty_list') : undefined}>
-        <View style={catalog.directory}>{categories.data.map(entry => {
-          const title = str(entry.name ?? entry.title);
-          return <Pressable key={str(entry.id)} accessibilityRole="button" accessibilityLabel={title}
-            style={({ pressed }) => pressed && catalog.cardPressed}
-            onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title } })}>
-            <RowView style={catalog.directoryRow}>
-              <Photo value={entry.banner ?? entry.icon ?? entry.logo ?? entry.image ?? entry.photo ?? entry.avatar}
-                style={catalog.directoryPhoto} fit="contain" catalogMedia />
-              <Label style={styles.flex} weight="medium">{title}</Label>
-              <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} color={colors.gold} size={16} />
-            </RowView>
-          </Pressable>;
-        })}</View>
-      </Result>
+      {categories.busy ? <ShimmerGroup style={[catalog.grid, catalog.skeletonGrid]}>
+        {[0, 1, 2, 3].map(index => <CategorySkeleton key={index} />)}
+      </ShimmerGroup> : <Result {...categories} empty={!categories.data.length ? t('empty_list') : undefined}>
+        <RowView style={catalog.grid}>{categories.data.map(entry =>
+          <BrowseCategory key={str(entry.id)} entry={entry} />)}</RowView>
+      </Result>}
     </Section>
     <Section title={t('editorial_stories')}><EditorialStories /></Section>
   </ScrollView>;
@@ -308,7 +348,7 @@ const blankFilters: Filters = { category_id: '', brand_id: '', rate: '', price_f
 
 export function Products() {
   const params = useLocalSearchParams<{ category?: string; brand?: string; title?: string; feed?: string; flash?: string; related?: string; search?: string }>();
-  const { call, t, rtl, language } = useRana();
+  const { call, t, rtl } = useRana();
   const [input, setInput] = useState(params.search ?? '');
   const [search, setSearch] = useState(params.search ?? '');
   const [sort, setSort] = useState('DESC');
@@ -316,8 +356,6 @@ export function Products() {
   const [filters, setFilters] = useState(initial);
   const [draft, setDraft] = useState(filters);
   const [showFilters, setShowFilters] = useState(false);
-  const [more, setMore] = useState<{ key: string; page: number; items: Row[] }>();
-  const moreGeneration = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const position = useRef(0);
   const returnPosition = useRef<number | undefined>(undefined);
@@ -330,15 +368,12 @@ export function Products() {
     });
     return () => cancelAnimationFrame(frame);
   }, []));
-  const action = useAction();
   const feed = sections.find(section => section.key === params.feed);
   const filtered = search || Object.values(filters).some(Boolean) || sort !== 'DESC' || params.flash || params.related;
-  const signature = JSON.stringify([language, feed?.key, search, sort, filters, params.flash, params.related]);
   const requestPage = useCallback((page: number, signal?: AbortSignal) => call(!filtered && feed ? feed.path : 'filter-products', {
     signal, query: { page, search, sort, ...filters, flash_id: params.flash, related_product_id: params.related },
   }), [call, feed, filtered, filters, params.flash, params.related, search, sort]);
-  const load = useCallback((signal: AbortSignal) => requestPage(1, signal), [requestPage]);
-  const query = useQuery(load, {});
+  const query = useScrollPages(requestPage);
   const categoryPath = params.category ? 'sub-categories/' + key(params.category) : 'categories';
   const loadOptions = useCallback(async (signal: AbortSignal) => {
     if (!showFilters) return { categories: [], brands: [] };
@@ -346,25 +381,11 @@ export function Products() {
     return { categories: rows(categories), brands: rows(brands) };
   }, [call, categoryPath, showFilters]);
   const options = useQuery(loadOptions, { categories: [], brands: [] });
-  const current = more?.key === signature ? more : undefined;
-  const products = [...new Map([...rows(query.data), ...(current?.items ?? [])]
-    .map(product => [productKey(product), product])).values()];
-  const meta = record(query.data.meta);
-  const page = current?.page ?? 1;
-  const hasMore = page < (Number(meta.last_page) || 1);
-  const showMore = () => void action.run(async () => {
-    const generation = moreGeneration.current;
-    const response = await requestPage(page + 1);
-    if (generation !== moreGeneration.current) return;
-    setMore({ key: signature, page: page + 1, items: [...(current?.items ?? []), ...rows(response)] });
-  });
+  const { items: products, meta } = query;
   const reset = () => {
-    moreGeneration.current += 1;
     returnPosition.current = undefined;
     position.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
-    setMore(undefined);
-    action.setError('');
   };
   const submit = () => {
     const nextSearch = input.trim();
@@ -373,8 +394,11 @@ export function Products() {
     setSearch(nextSearch);
   };
   const title = params.title || t(feed?.title ?? 'products');
-  return <Page title={title} refreshing={query.busy} reload={() => { reset(); query.reload(); }}
-    scrollRef={scroll} onScroll={event => { position.current = Math.max(0, event.nativeEvent.contentOffset.y); }}>
+  return <Page title={title} refreshing={query.busy && !!products.length} reload={() => { reset(); query.reload(); }}
+    {...query.scrollEvents} scrollRef={scroll} onScroll={event => {
+      position.current = Math.max(0, event.nativeEvent.contentOffset.y);
+      query.scrollEvents.onScroll(event);
+    }}>
     <RowView style={catalog.searchBox}>
       <IconButton name="search-outline" label={t('Search')} color={colors.gold} onPress={submit} />
       <View style={styles.flex}><Field label={t('search_products')} hideLabel borderless placeholder={t('search_products')}
@@ -392,19 +416,14 @@ export function Products() {
         </RowView>
       </Pressable>
     </RowView>
-    {query.busy ? <View style={[catalog.grid, catalog.skeletonGrid]} accessibilityLabel={t('loading')} accessibilityState={{ busy: true }}>
-      {[0, 1, 2, 3].map(index => <View key={index} style={catalog.product}>
-        <View style={catalog.productImage} /><View style={catalog.skeletonLine} />
-      </View>)}
-    </View> : <Result {...query} empty={!products.length ? t('no_products') : undefined}>
+    {query.busy ? <ShimmerGroup><ProductSkeletonGrid /></ShimmerGroup> : <Result {...query} empty={!products.length ? t('no_products') : undefined}>
       <ProductGrid products={products} onOpen={product => {
         if (!productKey(product)) return;
         returnPosition.current = position.current;
         showProduct(product);
       }} />
     </Result>}
-    {!!action.error && <Notice message={action.error} error />}
-    {!query.busy && !query.error && hasMore && <Button title={t('load_more_products')} loading={action.busy} outline onPress={showMore} />}
+    <PaginationStatus {...query.next} />
     <Modal visible={showFilters} transparent animationType="slide" onRequestClose={() => setShowFilters(false)}>
       <View style={[catalog.overlay, directionStyle(rtl ? 'rtl' : 'ltr')]}><ScrollView style={catalog.sheet}
         accessibilityViewIsModal keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 10 }}>
@@ -438,20 +457,26 @@ type Collection = 'categories' | 'brands' | 'stars';
 
 export function Collections({ type }: { type: Collection }) {
   const { call, t } = useRana();
-  const load = useCallback(async (signal: AbortSignal) => rows(await call(type === 'stars' ? 'celebrities' : type, { signal })), [call, type]);
-  const query = useQuery(load, []);
+  const request = useCallback((page: number, signal: AbortSignal) =>
+    call(type === 'stars' ? 'celebrities' : type, { signal, query: { page } }), [call, type]);
+  const query = useScrollPages(request);
   const open = (entry: Row) => {
     const id = str(entry.id);
     const title = str(entry.name);
     if (type === 'stars') router.push({ pathname: '/star/[id]', params: { id } });
-    else if (type === 'brands') router.push({ pathname: '/products', params: { brand: id, title } });
-    else router.push({ pathname: '/products', params: { category: id, title } });
+    else router.push({ pathname: '/products', params: { brand: id, title } });
   };
-  return <Page title={t(type)} refreshing={query.busy} reload={query.reload}>
+  return <Page title={t(type)} refreshing={query.busy && (type !== 'categories' || !!query.items.length)}
+    reload={query.reload} {...query.scrollEvents}>
     {type === 'brands' && <Photo fallback={art.brand} style={catalog.banner} />}
-    <Result {...query} empty={!query.data.length ? t('empty_list') : undefined}>
-      <RowView style={catalog.grid}>{query.data.map(entry => <CategoryTile key={str(entry.id)} entry={entry} onPress={() => open(entry)} />)}</RowView>
-    </Result>
+    {type === 'categories' && query.busy ? <ShimmerGroup style={[catalog.grid, catalog.skeletonGrid]}>
+      {[0, 1, 2, 3].map(index => <CategorySkeleton key={index} />)}
+    </ShimmerGroup> : <Result {...query} empty={!query.items.length ? t('empty_list') : undefined}>
+      <RowView style={catalog.grid}>{query.items.map(entry => type === 'categories' ?
+        <BrowseCategory key={str(entry.id)} entry={entry} /> :
+        <CategoryTile key={str(entry.id)} entry={entry} onPress={() => open(entry)} />)}</RowView>
+    </Result>}
+    <PaginationStatus {...query.next} />
   </Page>;
 }
 
@@ -512,6 +537,7 @@ function ProductContent({ product, refreshing, reload }: { product: Row; refresh
   const [galleryIndex, openGallery] = useState<number>();
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState('');
+  const [addition, setAddition] = useState<{ photo: unknown }>();
   const action = useAction();
   const load = useCallback(async (signal: AbortSignal) => {
     const [related, wishlist, rating] = await Promise.allSettled([
@@ -548,6 +574,7 @@ function ProductContent({ product, refreshing, reload }: { product: Row; refresh
       changed();
       setNotice(t('added_to_cart'));
       if (buy) router.navigate('/cart');
+      else setAddition({ photo });
     });
   };
   const toggleWish = () => {
@@ -640,12 +667,29 @@ function ProductContent({ product, refreshing, reload }: { product: Row; refresh
         <Label numberOfLines={1} style={styles.flex}>{[selectedColor, ...selected].filter(Boolean).join(' · ') || str(product.name)}</Label>
         <Label weight="bold" style={catalog.footerPrice}>{price}</Label>
       </RowView>
-      <RowView>
-        <Button style={styles.flex} title={t('add_to_cart')} outline loading={action.busy} disabled={!available} onPress={() => add()} />
-        <Button style={styles.flex} title={t('buy_now')} disabled={!available || action.busy} onPress={() => add(true)} />
-      </RowView>
+      <ProductCartButtons available={available} busy={action.busy} addition={addition} add={add}
+        openCart={() => router.navigate(session ? '/cart' : '/login')} />
     </View>
   </>;
+}
+
+function ProductDetailSkeleton() {
+  return <ShimmerGroup style={styles.flex}>
+    <View style={catalog.skeletonDetail}>
+      <ShimmerBlock style={catalog.skeletonHero} />
+      <View style={styles.body}>
+        <RowView>{[0, 1, 2].map(index => <ShimmerBlock key={index} style={catalog.thumb} />)}</RowView>
+        <ShimmerBlock style={catalog.skeletonDetailTitle} />
+        <ShimmerBlock style={catalog.skeletonLine} />
+        <ShimmerBlock style={catalog.skeletonShort} />
+      </View>
+    </View>
+    <RowView style={catalog.productActions}>
+      <ShimmerBlock style={catalog.skeletonAction} />
+      <ShimmerBlock style={catalog.skeletonAction} />
+      <ShimmerBlock style={catalog.skeletonBag} />
+    </RowView>
+  </ShimmerGroup>;
 }
 
 export function Product() {
@@ -655,17 +699,17 @@ export function Product() {
   const query = useQuery(load, {});
   return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
     {(query.busy || !!query.error || !query.data.id) && <Top title={t('product')} />}
-    <Result {...query} empty={!query.data.id ? t('no_products') : undefined}>
+    {query.busy ? <ProductDetailSkeleton /> : <Result {...query} empty={!query.data.id ? t('no_products') : undefined}>
       <ProductContent key={productKey(query.data)} product={query.data} refreshing={query.busy} reload={query.reload} />
-    </Result>
+    </Result>}
   </SafeAreaView>;
 }
 
 export function Reviews() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { call, t, session } = useRana();
-  const load = useCallback(async (signal: AbortSignal) => rows(await call('reviews/product/' + key(id), { signal })), [call, id]);
-  const query = useQuery(load, []);
+  const request = useCallback((page: number, signal: AbortSignal) => call('reviews/product/' + key(id), { signal, query: { page } }), [call, id]);
+  const query = useScrollPages(request);
   const [rate, setRate] = useState(5);
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState('');
@@ -677,14 +721,15 @@ export function Reviews() {
     setNotice(t('review_sent'));
     query.reload();
   });
-  return <Page title={t('reviews')} refreshing={query.busy} reload={query.reload}>
-    <Result {...query} empty={!query.data.length ? t('no_reviews') : undefined}>
-      {query.data.map((entry, index) => <View key={str(entry.id, String(index))} style={styles.panel}>
+  return <Page title={t('reviews')} refreshing={query.busy} reload={query.reload} {...query.scrollEvents}>
+    <Result {...query} empty={!query.items.length ? t('no_reviews') : undefined}>
+      {query.items.map((entry, index) => <View key={str(entry.id, String(index))} style={styles.panel}>
         <Label weight="bold">{str(entry.user_name ?? entry.name)}</Label>
         <Label style={{ color: colors.gold }}>{'★'.repeat(Math.max(0, Math.min(5, Number(entry.rating) || 0)))}</Label>
         <Label>{htmlText(entry.comment)}</Label>
       </View>)}
     </Result>
+    <PaginationStatus {...query.next} />
     {session && <Section title={t('add_review')}>
       <RowView>{[1, 2, 3, 4, 5].map(value => <IconButton key={value} name={value <= rate ? 'star' : 'star-outline'}
         color={colors.gold} label={String(value)} onPress={() => setRate(value)} />)}</RowView>
@@ -713,17 +758,20 @@ const catalog = StyleSheet.create({
   homeTitle: { fontSize: 21, lineHeight: 30, flexShrink: 1 },
   homeSection: { marginTop: 14, gap: 4 },
   viewAll: { fontSize: 11, color: colors.gold },
-  homeCategoryList: { paddingHorizontal: 18, minHeight: 104 },
-  homeCategoryTitle: { textAlign: 'center', color: colors.black, fontSize: 12 },
+  homeCategoryList: { paddingHorizontal: 16 },
   homeProductList: { paddingHorizontal: 16 },
   stories: { alignItems: 'stretch' },
-  categorySkeleton: { height: 100, justifyContent: 'space-around', alignItems: 'flex-start', paddingTop: 8 },
   discoverBody: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 30, gap: 16 },
   discoverIntro: { gap: 5 },
   discoverTitle: { fontSize: 26, lineHeight: 36 },
-  directory: { borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 4 },
-  directoryRow: { minHeight: 59, gap: 12, paddingVertical: 6 },
-  directoryPhoto: { width: 46, height: 46, borderRadius: 11, backgroundColor: colors.paper },
+  browseCard: { width: '48%', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white,
+    borderRadius: 19, padding: 5, overflow: 'hidden' },
+  browseCompact: { width: 135 },
+  browsePhoto: { width: '100%', aspectRatio: 1.43, borderRadius: 14, backgroundColor: colors.paper },
+  browseCaption: { minHeight: 43, paddingStart: 6, paddingEnd: 2, gap: 4 },
+  browseTitle: { fontSize: 12, lineHeight: 18 },
+  browseArrow: { width: 25, height: 25, borderRadius: 13, backgroundColor: colors.paper, justifyContent: 'center', alignItems: 'center' },
+  categoryLine: { height: 10, width: '55%' },
   carousel: { gap: 7 },
   dots: { flexDirection: 'row', gap: 5, alignSelf: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
@@ -733,11 +781,9 @@ const catalog = StyleSheet.create({
   leftToRight: directionStyle('ltr'),
   grid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },
   product: { width: '48%', backgroundColor: colors.white, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  narrow: { width: 141, overflow: 'hidden', borderRadius: 14 },
   cardPressed: { opacity: 0.76 },
   productFrame: { backgroundColor: colors.paper },
   productImage: { width: '100%', aspectRatio: 0.85, backgroundColor: colors.paper },
-  productSkeleton: { width: 141 },
   productText: { flex: 1, gap: 3, padding: 9 },
   productName: { fontSize: 13, lineHeight: 20 },
   prices: { gap: 6, flexWrap: 'wrap' },
@@ -745,8 +791,6 @@ const catalog = StyleSheet.create({
   discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.white, paddingHorizontal: 7, borderRadius: 20 },
   discountText: { color: colors.espresso, fontSize: 10 },
   slash: { textDecorationLine: 'line-through', color: colors.subtle },
-  circleTile: { width: 87, gap: 6, alignItems: 'center' },
-  circle: { width: 73, height: 73, borderRadius: 36, backgroundColor: colors.paper },
   categoryLabel: { fontSize: 10, lineHeight: 16, color: colors.muted },
   center: { textAlign: 'center' },
   tile: { width: '48%', gap: 9, alignItems: 'center', borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 16, backgroundColor: colors.white },
@@ -762,8 +806,15 @@ const catalog = StyleSheet.create({
   thumbActive: { borderColor: colors.gold },
   thumb: { width: 50, height: 70 },
   rating: { gap: 4 },
-  skeletonLine: { margin: 10, height: 13, width: '58%', borderRadius: 7, backgroundColor: colors.paper },
+  skeletonPhoto: { width: '100%', aspectRatio: 0.85, borderRadius: 0 },
+  skeletonLine: { width: '72%', height: 13, marginVertical: 3 },
+  skeletonShort: { width: '39%', height: 10, marginVertical: 3 },
   skeletonGrid: { flexDirection: 'row' },
+  skeletonDetail: { flex: 1, overflow: 'hidden' },
+  skeletonHero: { aspectRatio: 0.92, marginTop: 12, marginHorizontal: 18, borderRadius: 22 },
+  skeletonDetailTitle: { width: '80%', height: 26 },
+  skeletonAction: { flex: 1, height: 48, borderRadius: 14 },
+  skeletonBag: { width: 48, height: 48, borderRadius: 14 },
   variantPanel: { borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 12, gap: 7 },
   priceLine: { flexWrap: 'wrap' },
   stock: { color: '#365543', backgroundColor: '#E2EAE0', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 },

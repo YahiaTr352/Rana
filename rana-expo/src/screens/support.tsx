@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { art, Button, colors, Field, Icon, Label, Notice, Page, Photo, Result, RowView, styles, TextButton } from '../components/ui';
-import { htmlText, imageUrl, item, key, record, rows, str } from '../lib/api';
+import { art, Button, colors, Field, Icon, Label, Notice, Page, PaginationStatus, Photo, Result, RowView, styles, TextButton } from '../components/ui';
+import { htmlText, imageUrl, item, key, record, type Row, rows, str } from '../lib/api';
+import { useScrollPages } from '../lib/pagination';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
 import { RequireAccount } from './auth';
@@ -36,15 +37,15 @@ function Attachments({ files }: { files: unknown }) {
   </RowView>;
 }
 
+const ticketRows = (data: Row) => rows(item(data).tickets ?? data);
+
 function SupportContent() {
   const { call, t, revision } = useRana();
-  const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string>();
-  const load = useCallback((signal: AbortSignal) => call('tickets', { signal, query: { page } }), [call, page]);
-  const query = useQuery(load, {}, revision);
-  const tickets = rows(item(query.data).tickets ?? query.data);
-  const last = Number(record(query.data.meta ?? item(query.data).meta).last_page) || 1;
-  return <Page title={t('support')} refreshing={query.busy} reload={query.reload}>
+  const request = useCallback((page: number, signal: AbortSignal) => call('tickets', { signal, query: { page } }), [call]);
+  const query = useScrollPages(request, revision, ticketRows);
+  const tickets = query.items;
+  return <Page title={t('support')} refreshing={query.busy} reload={query.reload} {...query.scrollEvents}>
     <Pressable accessibilityRole="button" accessibilityLabel={t('new_ticket')} onPress={() => router.push('/ticket/new')}>
       <RowView style={support.addTicket}>
         <Icon name="add-circle" color={colors.muted} size={22} />
@@ -78,12 +79,8 @@ function SupportContent() {
           </View>}
         </View>;
       })}
-      {last > 1 && <RowView style={{ justifyContent: 'space-between' }}>
-        <TextButton title={t('previous')} disabled={page <= 1} onPress={() => setPage(page - 1)} />
-        <Label>{page} / {last}</Label>
-        <TextButton title={t('next')} disabled={page >= last} onPress={() => setPage(page + 1)} />
-      </RowView>}
     </Result>
+    <PaginationStatus {...query.next} />
   </Page>;
 }
 

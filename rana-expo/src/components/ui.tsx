@@ -166,18 +166,26 @@ export function Top({ title, right, onBack }: { title?: string; right?: ReactNod
   </RowView>;
 }
 
-export function Page({ children, title, right, onBack, padded = true, refreshing, reload, scrollRef, onScroll }: {
+export function Page({ children, title, right, onBack, padded = true, refreshing, reload, scrollRef, onScroll, onLayout, onContentSizeChange }: {
   children: ReactNode; title?: string; right?: ReactNode; onBack?: () => void; padded?: boolean; refreshing?: boolean; reload?: () => void;
-  scrollRef?: Ref<ComponentRef<typeof ScrollView>>; onScroll?: ScrollViewProps['onScroll'];
-}) {
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+} & Pick<ScrollViewProps, 'onScroll' | 'onLayout' | 'onContentSizeChange'>) {
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.page}>
     {title !== undefined && <Top title={title} right={right} onBack={onBack} />}
     <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={onScroll ? 16 : undefined}
+      onLayout={onLayout} onContentSizeChange={onContentSizeChange}
       keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.grow, padded && styles.body]}
       refreshControl={reload && <RefreshControl refreshing={!!refreshing} onRefresh={reload} tintColor={colors.gold} />}>
       {children}
     </ScrollView>
   </SafeAreaView>;
+}
+
+export function PaginationStatus({ busy, error, retry }: { busy: boolean; error: string; retry: () => void }) {
+  const { t } = useRana();
+  if (error) return <Notice message={error} error retry={retry} />;
+  return busy ? <ActivityIndicator color={colors.gold} size="small"
+    style={{ paddingVertical: 14 }} aria-label={t('loading')} aria-busy /> : null;
 }
 
 export function Notice({ message, error = false, retry }: { message: string; error?: boolean; retry?: () => void }) {

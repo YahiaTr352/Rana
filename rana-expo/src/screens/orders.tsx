@@ -2,31 +2,21 @@ import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Button, colors, directionStyle, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
+import { Button, colors, directionStyle, Field, Icon, IconButton, Label, MenuItem, Notice, Page, PaginationStatus, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
 import { imageUrl, item, key, record, type Row, rows, str } from '../lib/api';
+import { useScrollPages } from '../lib/pagination';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
 import { RequireAccount } from './auth';
 import { openCheckout, OrderLine } from './checkout';
 
-function Pager({ page, total, onChange }: { page: number; total: number; onChange: (page: number) => void }) {
-  const { t } = useRana();
-  if (total <= 1) return null;
-  return <RowView style={{ justifyContent: 'space-between' }}>
-    <TextButton title={t('previous')} disabled={page <= 1} onPress={() => onChange(page - 1)} />
-    <Label>{page} / {total}</Label>
-    <TextButton title={t('next')} disabled={page >= total} onPress={() => onChange(page + 1)} />
-  </RowView>;
-}
-
 function OrdersContent({ returns }: { returns: boolean }) {
   const { t, call, currencyText, revision } = useRana();
-  const [page, nextPage] = useState(1);
   const path = returns ? 'order_return' : 'purchase-history';
-  const load = useCallback((signal: AbortSignal) => call(path, { signal, query: { page } }), [call, page, path]);
-  const query = useQuery(load, {}, revision);
-  const entries = rows(query.data);
-  return <Page title={t(returns ? 'returned_orders' : 'orders')} refreshing={query.busy} reload={query.reload}>
+  const request = useCallback((page: number, signal: AbortSignal) => call(path, { signal, query: { page } }), [call, path]);
+  const query = useScrollPages(request, revision);
+  const entries = query.items;
+  return <Page title={t(returns ? 'returned_orders' : 'orders')} refreshing={query.busy} reload={query.reload} {...query.scrollEvents}>
     <Result {...query} empty={!entries.length ? t('no_orders') : undefined}>
       {entries.map(order => <View key={str(order.id)} style={styles.panel}>
         <MenuItem title={'#' + str(order.code ?? order.id)} detail={str(order.date)}
@@ -34,8 +24,8 @@ function OrdersContent({ returns }: { returns: boolean }) {
         <OrderStatus order={order} />
         <Label weight="bold">{currencyText(order.grand_total ?? order.total)}</Label>
       </View>)}
-      <Pager page={page} total={Number(record(query.data.meta).last_page) || 1} onChange={nextPage} />
     </Result>
+    <PaginationStatus {...query.next} />
   </Page>;
 }
 
