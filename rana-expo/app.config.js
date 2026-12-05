@@ -29,7 +29,7 @@ export default {
   web: { bundler: 'metro', output: 'single', favicon: './assets/favicon.png' },
   plugins: [
     'expo-router',
-    ['expo-splash-screen', { image: './assets/logo.png', imageWidth: 250, backgroundColor: '#000000' }],
+    ['expo-splash-screen', { image: './assets/logo_without_name.png', imageWidth: 112, backgroundColor: '#2F201A' }],
     'expo-secure-store',
     ['expo-image-picker', { photosPermission: 'Allow Rana Secret to select your profile photo.', cameraPermission: 'Allow Rana Secret to take a profile photo.', microphonePermission: false }],
     'expo-notifications',

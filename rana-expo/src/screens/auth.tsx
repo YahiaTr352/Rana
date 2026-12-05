@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ApiError, item, record, str } from '../lib/api';
 import { useAction } from '../lib/query';
 import { useRana } from '../lib/state';
-import { Button, Choice, directionStyle, Field, Heading, IconButton, Label, Notice, RowView, TextButton, colors, styles } from '../components/ui';
+import { BrandMark, Reveal } from '../components/editorial';
+import { art, Button, Choice, directionStyle, Display, Field, Heading, IconButton, Label, Notice, RowView, TextButton, colors, styles } from '../components/ui';
 
 const validEmail = (text: string) => /^\S+@\S+\.\S+$/.test(text);
 let passwordRecovery: { email: string; code: string } | undefined;
@@ -16,13 +18,22 @@ function AuthPage({ title, subtitle, children, back = false }: {
   const { rtl, t } = useRana();
   const { height } = useWindowDimensions();
   return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.form, { paddingTop: back ? 24 : height * 0.12 }]}>
-      {back && <View style={{ marginBottom: height * 0.05 }}>
-        <IconButton name={rtl ? 'arrow-forward' : 'arrow-back'} label={t('back')}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={auth.form}>
+      <RowView style={auth.brandBar}>
+        {back && <IconButton name={rtl ? 'arrow-forward' : 'arrow-back'} label={t('back')}
           onPress={() => router.canGoBack() ? router.back() : router.replace('/login')} />
-      </View>}
-      <Heading title={title} subtitle={subtitle} logo />
-      <View style={[auth.fields, { paddingTop: height * (back ? 0.08 : 0.05) }]}>{children}</View>
+        }<View style={styles.flex}><BrandMark /></View>{back && <View style={auth.brandSpace} />}
+      </RowView>
+      <Reveal>
+        {back ? <Heading title={title} subtitle={subtitle} /> : <View style={auth.hero}>
+          <Image source={art.editorialDetail} contentFit="cover" style={[auth.heroPhoto, { height: Math.min(132, height * 0.17) }]} />
+          <View style={auth.heroText}>
+            <Display style={auth.heroTitle}>{title}</Display>
+            {!!subtitle && <Label style={auth.heroSubtitle}>{subtitle}</Label>}
+          </View>
+        </View>}
+      </Reveal>
+      <View style={auth.fields}>{children}</View>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -221,8 +232,15 @@ export function RequireAccount({ children }: { children: ReactNode }) {
 }
 
 const auth = StyleSheet.create({
-  form: { flexGrow: 1, paddingHorizontal: 14, paddingBottom: 30, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  fields: { gap: 16 },
+  form: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 5, paddingBottom: 28, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  brandBar: { minHeight: 50, marginBottom: 9 },
+  brandSpace: { width: 46 },
+  hero: { overflow: 'hidden', borderRadius: 20, backgroundColor: colors.espresso },
+  heroPhoto: { width: '100%' },
+  heroText: { gap: 2, paddingHorizontal: 18, paddingVertical: 11 },
+  heroTitle: { color: colors.white, fontSize: 30, lineHeight: 40 },
+  heroSubtitle: { color: '#EDDDD0', fontSize: 12 },
+  fields: { gap: 13, paddingTop: 18 },
   separator: { marginVertical: 3 },
   bottom: { marginTop: 18, alignItems: 'center' },
   code: { ...directionStyle('ltr'), marginHorizontal: 12 },

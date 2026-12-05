@@ -11,14 +11,18 @@ import { imageUrl } from '../lib/api';
 import { useRana } from '../lib/state';
 
 export const colors = {
-  gold: '#AE8249', black: '#101010', white: '#FFFFFF', background: '#F5F5F5',
-  border: '#E6E6E6', muted: '#545454', subtle: '#777777', red: '#FF5050', blueGray: '#BCC5CF',
+  gold: '#89572F', champagne: '#DEBC91', black: '#251B16', white: '#FFFDF9', background: '#F8F3EB',
+  paper: '#F3EAE0', espresso: '#2F201A', line: '#D4B798',
+  border: '#E5D8CB', muted: '#64564C', subtle: '#76685C', red: '#A83436', blueGray: '#AC9A8B',
 };
 
 export const art = {
   splash: require('../../assets/logo.png'),
   logo: require('../../assets/logo_without_name.png'),
   banner: require('../../assets/images/backgroundSplash.png'),
+  editorialIvory: require('../../assets/images/editorial-ivory.jpg'),
+  editorialNoir: require('../../assets/images/editorial-noir.jpg'),
+  editorialDetail: require('../../assets/images/editorial-detail.jpg'),
   brand: require('../../assets/images/brand_image.png'),
   flash: require('../../assets/images/flash_image.png'),
   person: require('../../assets/images/person_image_png.png'),
@@ -56,8 +60,15 @@ export const art = {
 
 export function Label({ style, weight = 'regular', ...props }: TextProps & { weight?: 'regular' | 'medium' | 'bold' }) {
   const { rtl, language } = useRana();
-  const family = (language === 'en' ? 'Roboto' : 'Cairo') + { regular: 'Regular', medium: 'Medium', bold: 'Bold' }[weight];
-  return <Text {...props} style={[styles.label, { fontFamily: family, textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />;
+  const family = (language === 'ar' ? 'Cairo' : 'Montserrat') + { regular: 'Regular', medium: 'Medium', bold: 'Bold' }[weight];
+  const textAlign = Platform.OS === 'android' ? 'auto' : rtl ? 'right' : 'left';
+  return <Text {...props} style={[styles.label, { fontFamily: family, textAlign, writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />;
+}
+
+export function Display({ style, ...props }: TextProps) {
+  const { rtl } = useRana();
+  const fontFamily = rtl ? 'CairoBold' : Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
+  return <Label {...props} accessibilityRole={props.accessibilityRole ?? 'header'} style={[styles.display, { fontFamily }, style]} />;
 }
 
 export function directionStyle(direction: 'rtl' | 'ltr'): ViewStyle & { writingDirection?: 'rtl' | 'ltr' } {
@@ -78,7 +89,8 @@ export function Icon({ name, size = 22, color = colors.black }: {
 export function IconButton({ name, label, onPress, color }: {
   name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.iconButton}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    style={({ pressed }) => [styles.iconButton, pressed && styles.iconPressed]}>
     <Icon name={name} color={color} />
   </Pressable>;
 }
@@ -100,7 +112,7 @@ export function Button({ title, onPress, outline, loading, disabled, style }: {
     disabled={loading || disabled} onPress={onPress}
     style={({ pressed }) => [styles.button, outline && styles.outline, (pressed || disabled) && styles.faded, style]}>
     {loading ? <ActivityIndicator color={outline ? colors.gold : colors.white} /> :
-      <Label weight="medium" style={[styles.buttonText, outline && styles.outlineText]}>{title}</Label>}
+      <Label weight="bold" style={[styles.buttonText, outline && styles.outlineText]}>{title}</Label>}
   </Pressable>;
 }
 
@@ -124,7 +136,7 @@ export function Field({ label, secret, hideLabel, borderless, style, ...props }:
       <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.subtle}
         secureTextEntry={secret && !visible} autoCapitalize={props.autoCapitalize ?? 'none'}
         style={[styles.input, {
-          fontFamily: language === 'en' ? 'RobotoRegular' : 'CairoRegular',
+          fontFamily: language === 'ar' ? 'CairoRegular' : 'MontserratRegular',
           ...directionStyle(direction), writingDirection: direction, textAlign: rtl ? 'right' : 'left',
         }, props.multiline && styles.multiline, style]} />
       {secret && <IconButton name={visible ? 'eye-outline' : 'eye-off-outline'} label={t(visible ? 'hide_password' : 'show_password')} onPress={() => show(!visible)} />}
@@ -135,7 +147,7 @@ export function Field({ label, secret, hideLabel, borderless, style, ...props }:
 export function Heading({ title, subtitle, logo = false }: { title: string; subtitle?: string; logo?: boolean }) {
   return <View style={styles.heading}>
     {logo && <Image source={art.logo} contentFit="contain" style={styles.headingLogo} />}
-    <Label weight="bold" style={styles.title}>{title}</Label>
+    <Display style={styles.title}>{title}</Display>
     {!!subtitle && <Label style={styles.subtitle}>{subtitle}</Label>}
   </View>;
 }
@@ -147,7 +159,7 @@ export function Top({ title, right, onBack }: { title?: string; right?: ReactNod
       if (router.canGoBack()) router.back();
       else router.replace('/home');
     })} />
-    <Label numberOfLines={1} style={styles.topTitle} weight="bold">{title}</Label>
+    <Display numberOfLines={1} style={styles.topTitle}>{title}</Display>
     <View style={styles.topSide}>{right}</View>
   </RowView>;
 }
@@ -185,7 +197,7 @@ export function Section({ title, action, children }: { title: string; action?: (
   const { t } = useRana();
   return <View style={styles.section}>
     <RowView style={styles.sectionTitle}>
-      <Label weight="bold" style={styles.sectionLabel}>{title}</Label>
+      <Display style={styles.sectionLabel}>{title}</Display>
       {!!action && <TextButton title={t('see more')} onPress={action} />}
     </RowView>
     {children}
@@ -220,43 +232,45 @@ export function ResponsiveWidth() {
 }
 
 export const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.white },
+  page: { flex: 1, backgroundColor: colors.background },
   grow: { flexGrow: 1 },
-  body: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
+  body: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 28, gap: 14 },
   flex: { flex: 1 },
   label: { fontSize: 14, color: colors.black, lineHeight: 22 },
+  display: { fontSize: 31, lineHeight: 41 },
   muted: { color: colors.muted, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  iconButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  button: { minHeight: 48, backgroundColor: colors.gold, borderRadius: 8, borderWidth: 1, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', padding: 8 },
-  outline: { backgroundColor: colors.white, borderColor: colors.blueGray },
+  iconButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
+  iconPressed: { backgroundColor: colors.paper },
+  button: { minHeight: 53, backgroundColor: colors.espresso, borderRadius: 14, borderWidth: 1, borderColor: colors.espresso, alignItems: 'center', justifyContent: 'center', padding: 10 },
+  outline: { backgroundColor: colors.white, borderColor: colors.line },
   faded: { opacity: 0.58 },
-  buttonText: { color: colors.white, textAlign: 'center', fontSize: 15 },
+  buttonText: { color: colors.white, textAlign: 'center', fontSize: 14 },
   outlineText: { color: colors.black },
   link: { minHeight: 36, paddingHorizontal: 6, justifyContent: 'center' },
   field: { gap: 5 },
-  inputBox: { borderWidth: 1, borderColor: colors.blueGray, backgroundColor: colors.white, borderRadius: 8, minHeight: 48 },
+  inputBox: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, borderRadius: 13, minHeight: 50 },
   input: { color: colors.black, flex: 1, minHeight: 46, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14 },
   multiline: { minHeight: 105, textAlignVertical: 'top' },
   heading: { alignItems: 'center', gap: 7, paddingVertical: 7 },
   headingLogo: { width: 70, height: 70 },
-  title: { fontSize: 28, lineHeight: 38, textAlign: 'center' },
-  subtitle: { fontSize: 13, lineHeight: 22, textAlign: 'center' },
-  top: { height: 56, paddingHorizontal: 7, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
-  topTitle: { flex: 1, textAlign: 'center', fontSize: 17 },
-  topSide: { minWidth: 42, alignItems: 'center' },
+  title: { fontSize: 32, lineHeight: 42, textAlign: 'center' },
+  subtitle: { color: colors.muted, fontSize: 13, lineHeight: 22, textAlign: 'center' },
+  top: { minHeight: 60, paddingHorizontal: 10, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: colors.white },
+  topTitle: { flex: 1, textAlign: 'center', fontSize: 23, lineHeight: 34 },
+  topSide: { minWidth: 46, alignItems: 'center' },
   notice: { padding: 18, marginVertical: 10, borderRadius: 8, alignItems: 'center', backgroundColor: colors.background },
   errorNotice: { backgroundColor: '#FFF5F3' },
   noticeText: { textAlign: 'center', color: colors.muted },
   spinner: { margin: 24 },
   section: { gap: 7 },
   sectionTitle: { justifyContent: 'space-between' },
-  sectionLabel: { fontSize: 17 },
-  menuItem: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, minHeight: 51, paddingHorizontal: 4 },
+  sectionLabel: { fontSize: 22, lineHeight: 34, flexShrink: 1 },
+  menuItem: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, minHeight: 56, paddingHorizontal: 6 },
   menuIcon: { width: 24, height: 24 },
-  choice: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
-  choiceActive: { borderColor: colors.gold, backgroundColor: '#FAF6EF' },
-  panel: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 10, gap: 7 },
+  choice: { padding: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white },
+  choiceActive: { borderColor: colors.gold, backgroundColor: colors.paper },
+  panel: { padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 16, gap: 8, backgroundColor: colors.white },
   strong: { fontSize: 16 },
   divider: { flex: 1, height: 1, backgroundColor: colors.border },
 });

@@ -1,33 +1,41 @@
+import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
-import { Image } from 'expo-image';
 import { Stack } from 'expo-router';
 import { LocaleDirContext } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
 import { RanaProvider, useRana } from '../lib/state';
-import { art, directionStyle } from '../components/ui';
+import { colors, directionStyle } from '../components/ui';
+import { AnimatedBrand } from '../components/editorial';
 import PushRegistration from '../components/push';
 
 export function Splash() {
   return <View style={styles.splash}><StatusBar style="light" />
-    <Image source={art.splash} contentFit="contain" style={styles.splashLogo} />
+    <AnimatedBrand />
   </View>;
 }
 
 function Root() {
   const { ready, rtl } = useRana();
   const { top } = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const [introDone, setIntroDone] = useState(false);
   const [loaded, fontError] = useFonts({
     CairoRegular: require('../../assets/fonts/Cairo-Regular.ttf'),
     CairoMedium: require('../../assets/fonts/Cairo-Medium.ttf'),
     CairoBold: require('../../assets/fonts/Cairo-Bold.ttf'),
-    RobotoRegular: require('../../assets/fonts/Roboto-Regular.ttf'),
-    RobotoMedium: require('../../assets/fonts/Roboto-Medium.ttf'),
-    RobotoBold: require('../../assets/fonts/Roboto-Bold.ttf'),
+    MontserratRegular: require('../../assets/fonts/Montserrat-Regular.otf'),
+    MontserratMedium: require('../../assets/fonts/Montserrat-Medium.otf'),
+    MontserratBold: require('../../assets/fonts/Montserrat-Bold.otf'),
   });
-  if (!ready || (!loaded && !fontError)) return <Splash />;
+  useEffect(() => {
+    const timer = setTimeout(() => setIntroDone(true), reducedMotion ? 0 : 920);
+    return () => clearTimeout(timer);
+  }, [reducedMotion]);
+  if (!ready || !introDone || (!loaded && !fontError)) return <Splash />;
   const direction = rtl ? 'rtl' : 'ltr';
   const webDirection = Platform.OS === 'web' ? { dir: direction } : {};
   return <View style={styles.background}>
@@ -36,8 +44,8 @@ function Root() {
       <LocaleDirContext.Provider value={direction}>
         <Stack screenOptions={{
           headerShown: false,
-          animation: rtl ? 'slide_from_left' : 'slide_from_right',
-          contentStyle: { backgroundColor: '#FFFFFF', ...directionStyle(direction) },
+          animation: reducedMotion ? 'none' : rtl ? 'slide_from_left' : 'slide_from_right',
+          contentStyle: { backgroundColor: colors.background, ...directionStyle(direction) },
         }} />
       </LocaleDirContext.Provider>
       <PushRegistration />
@@ -54,9 +62,8 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  background: { flex: 1, alignItems: 'center', backgroundColor: '#F5F5F5' },
-  app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 600 : undefined, backgroundColor: '#FFFFFF' },
-  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000' },
-  splashLogo: { width: 250, height: 300 },
-  statusBar: { position: 'absolute', top: 0, width: '100%', backgroundColor: '#333333' },
+  background: { flex: 1, alignItems: 'center', backgroundColor: '#E9DFD3' },
+  app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 600 : undefined, backgroundColor: colors.background },
+  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.espresso },
+  statusBar: { position: 'absolute', top: 0, width: '100%', backgroundColor: colors.espresso },
 });

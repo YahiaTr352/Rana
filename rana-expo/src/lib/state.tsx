@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { ApiError, type Language, type RequestOptions, request, record, rows, str, type Row } from './api';
 import { translations } from './translations';
 
-const keys = { session: 'rana.session', locale: 'rana.language', guest: 'rana.guest', currency: 'rana.currency' };
+const keys = { session: 'rana.session', locale: 'rana.language', guest: 'rana.guest', currency: 'rana.currency', onboarding: 'rana.onboarding' };
 type Session = { user: Row; token: string };
 const read = async (name: string): Promise<string | null> => {
   if (Platform.OS === 'web') return name === keys.session ? globalThis.sessionStorage?.getItem(name) ?? null : globalThis.localStorage?.getItem(name) ?? null;
@@ -26,6 +26,8 @@ type Store = {
   t: (label: string) => string;
   ready: boolean;
   guest: boolean;
+  onboarded: boolean;
+  finishOnboarding: () => Promise<void>;
   session: Session | null;
   call: (path: string, options?: RequestOptions) => Promise<Row>;
   setLanguage: (language: Language) => Promise<void>;
@@ -47,6 +49,7 @@ export function RanaProvider({ children }: { children: ReactNode }) {
   const [language, changeLanguage] = useState<Language>('ar');
   const [ready, setReady] = useState(false);
   const [guest, setGuest] = useState(false);
+  const [onboarded, setOnboarded] = useState(false);
   const [session, saveSession] = useState<Session | null>(null);
   const [revision, setRevision] = useState(0);
   const [currencyCode, changeCurrency] = useState('');
@@ -56,9 +59,9 @@ export function RanaProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void Promise.allSettled([read(keys.locale), read(keys.session), read(keys.guest), read(keys.currency)]).then(values => {
+    void Promise.allSettled([read(keys.locale), read(keys.session), read(keys.guest), read(keys.currency), read(keys.onboarding)]).then(values => {
       if (!active) return;
-      const [locale, stored, browsing, storedCurrency] = values.map(value => value.status === 'fulfilled' ? value.value : null);
+      const [locale, stored, browsing, storedCurrency, intro] = values.map(value => value.status === 'fulfilled' ? value.value : null);
       if (locale === 'de' || locale === 'en' || locale === 'ar') changeLanguage(locale);
       if (stored) {
         try {
@@ -70,10 +73,16 @@ export function RanaProvider({ children }: { children: ReactNode }) {
         }
       }
       setGuest(browsing === '1');
+      setOnboarded(intro === '1' || browsing === '1' || !!stored);
       if (storedCurrency) changeCurrency(storedCurrency);
       setReady(true);
     });
     return () => { active = false; };
+  }, []);
+
+  const finishOnboarding = useCallback(async () => {
+    setOnboarded(true);
+    await write(keys.onboarding, '1').catch(() => undefined);
   }, []);
 
   const setSession = useCallback(async (next: Session | null) => {
@@ -147,9 +156,9 @@ export function RanaProvider({ children }: { children: ReactNode }) {
   }, [t]);
 
   const state = useMemo(() => ({
-    language, rtl: language === 'ar', t, ready, guest, session, call, setLanguage,
+    language, rtl: language === 'ar', t, ready, guest, onboarded, finishOnboarding, session, call, setLanguage,
     setSession, enterGuest, updateUser, revision, changed, errorText, currency, currencies, setCurrency, currencyText,
-  }), [language, t, ready, guest, session, call, setLanguage, setSession, enterGuest, updateUser, revision, changed, errorText, currency, currencies, setCurrency, currencyText]);
+  }), [language, t, ready, guest, onboarded, finishOnboarding, session, call, setLanguage, setSession, enterGuest, updateUser, revision, changed, errorText, currency, currencies, setCurrency, currencyText]);
 
   return <Context.Provider value={state}>{children}</Context.Provider>;
 }

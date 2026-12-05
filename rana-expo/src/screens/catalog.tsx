@@ -5,9 +5,11 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { DrawerNavigationProp } from 'expo-router/drawer';
 import type { ParamListBase } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { BrandMark, EditorialCover, Reveal } from '../components/editorial';
 import { ProductGallery } from '../components/product-gallery';
 import { useShopFeedback } from '../components/shop-feedback';
-import { art, Button, Choice, colors, directionStyle, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
+import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
 import { htmlText, item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -23,7 +25,7 @@ const skeletonImage = require('../../assets/images/loading.gif');
 function HomeSection({ title, onPress, children }: { title: string; onPress?: () => void; children: React.ReactNode }) {
   const { t } = useRana();
   const heading = <RowView style={catalog.homeHeading}>
-    <Label weight="bold" style={catalog.homeTitle}>{title}</Label>
+    <Display style={catalog.homeTitle}>{title}</Display>
     {onPress && <Label style={catalog.viewAll}>{t('view_all')}</Label>}
   </RowView>;
   return <View style={catalog.homeSection}>
@@ -37,7 +39,6 @@ function HomeSection({ title, onPress, children }: { title: string; onPress?: ()
 function HomeSkeleton() {
   const { t } = useRana();
   return <View accessibilityLabel={t('loading')} accessibilityState={{ busy: true }}>
-    <Image source={skeletonImage} contentFit="fill" style={catalog.sliderSkeleton} />
     <HomeSection title={t('categories')}>
       <RowView style={catalog.categorySkeleton}>{[0, 1, 2].map(index =>
         <Image key={index} source={skeletonImage} contentFit="fill" style={catalog.circle} />)}</RowView>
@@ -45,7 +46,7 @@ function HomeSkeleton() {
     {sections.slice(0, 2).map(section => <HomeSection key={section.key} title={t(section.title)}>
       <View style={catalog.homeProductList}>
         <Horizontal>{[0, 1, 2].map(index =>
-          <Image key={index} source={skeletonImage} contentFit="fill" style={catalog.narrow} />)}</Horizontal>
+          <Image key={index} source={skeletonImage} contentFit="fill" style={[catalog.narrow, catalog.productImage, catalog.productSkeleton]} />)}</Horizontal>
       </View>
     </HomeSection>)}
   </View>;
@@ -60,21 +61,18 @@ const showProduct = (product: Row) => {
 export function ProductCard({ product, narrow = false }: { product: Row; narrow?: boolean }) {
   const { t, currencyText } = useRana();
   const name = str(product.name, t('product'));
-  if (narrow) return <Pressable accessibilityRole="button" accessibilityLabel={name} style={catalog.narrow} onPress={() => showProduct(product)}>
-    <Photo value={product.thumbnail_image ?? product.image} style={catalog.narrowImage} fit="fill" catalogMedia />
-    <View style={catalog.narrowTitle}><Label numberOfLines={1} weight="bold" style={catalog.narrowLabel}>{name}</Label></View>
-  </Pressable>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={name} style={catalog.product} onPress={() => showProduct(product)}>
-    <View>
+  return <Pressable accessibilityRole="button" accessibilityLabel={name}
+    style={({ pressed }) => [catalog.product, narrow && catalog.narrow, pressed && catalog.cardPressed]} onPress={() => showProduct(product)}>
+    <View style={catalog.productFrame}>
       <Photo value={product.thumbnail_image ?? product.image} style={catalog.productImage} catalogMedia />
       {product.has_discount === true && !!str(product.discount) &&
-        <View style={catalog.discount}><Label style={{ color: colors.white, fontSize: 11 }}>{str(product.discount)}</Label></View>}
+        <View style={catalog.discount}><Label weight="bold" style={catalog.discountText}>{str(product.discount)}</Label></View>}
     </View>
     <View style={catalog.productText}>
       {!!str(product.category) && <Label numberOfLines={1} style={catalog.categoryLabel}>{str(product.category)}</Label>}
-      <Label numberOfLines={2} weight="bold" style={catalog.center}>{name}</Label>
-      <RowView style={{ flexWrap: 'wrap', columnGap: 6, justifyContent: 'center' }}>
-        <Label weight="bold" style={{ color: colors.gold }}>{currencyText(product.main_price ?? product.price, true)}</Label>
+      <Label numberOfLines={2} weight="medium" style={catalog.productName}>{name}</Label>
+      <RowView style={catalog.prices}>
+        <Label weight="bold" style={catalog.priceText}>{currencyText(product.main_price ?? product.price, true)}</Label>
         {product.has_discount === true && <Label style={[styles.muted, catalog.slash]}>{currencyText(product.stroked_price, true)}</Label>}
       </RowView>
     </View>
@@ -124,16 +122,17 @@ function Carousel({ images }: { images: Row[] }) {
   const slider = useRef<ComponentRef<typeof ScrollView>>(null);
   const activeIndex = useRef(0);
   const { rtl, t } = useRana();
+  const reducedMotion = useReducedMotion();
   const offsetFor = useCallback((index: number) => (rtl ? images.length - 1 - index : index) * width, [images.length, rtl, width]);
   const initialized = useRef(false);
   useEffect(() => {
-    if (images.length < 2) return;
+    if (images.length < 2 || reducedMotion) return;
     const timer = setInterval(() => {
       const next = (activeIndex.current + 1) % images.length;
       slider.current?.scrollTo({ x: offsetFor(next), animated: rtl ? next !== 0 : true });
     }, 3500);
     return () => clearInterval(timer);
-  }, [images.length, offsetFor, rtl]);
+  }, [images.length, offsetFor, reducedMotion, rtl]);
   if (!images.length) return null;
   return <View style={catalog.carousel}>
     <ScrollView ref={slider} horizontal snapToInterval={width} decelerationRate="fast" showsHorizontalScrollIndicator={false} scrollEventThrottle={80}
@@ -165,7 +164,7 @@ function Carousel({ images }: { images: Row[] }) {
 }
 
 export function Home() {
-  const { call, t, language, session } = useRana();
+  const { call, t, language, rtl, session } = useRana();
   const show = useShopFeedback();
   const navigation = useNavigation<DrawerNavigationProp<ParamListBase>>('/(shop)');
   const load = useCallback(async (signal: AbortSignal) => {
@@ -179,22 +178,35 @@ export function Home() {
   }, [call]);
   const query = useQuery<RowValue[]>(load, []);
   const [sliderData, categories, ...products] = query.data;
+  const campaign = sliderData ? sliders(sliderData) : [];
   return <View style={styles.page}>
     <RowView style={catalog.header}>
-      <Image source={art.logo} style={{ width: 55, height: 55 }} contentFit="contain" />
-      <Label style={[styles.flex, catalog.welcome]} weight="medium">{t('welcome')}</Label>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('menu')} onPress={() => navigation.openDrawer()} style={catalog.headerButton}>
-        <Image source={art.category} style={catalog.drawerIcon} contentFit="contain" />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('notifications')} style={catalog.headerButton}
-        onPress={() => session ? router.push('/notifications') : show(t('login_required'))}>
-        <Image source={art.notificationHome} style={catalog.headerIcon} contentFit="contain" />
-      </Pressable>
+      <IconButton name="menu-outline" label={t('menu')} onPress={() => navigation.openDrawer()} />
+      <View style={styles.flex}><BrandMark /></View>
+      <IconButton name="notifications-outline" label={t('notifications')}
+        onPress={() => session ? router.push('/notifications') : show(t('login_required'))} />
     </RowView>
     <ScrollView contentContainerStyle={catalog.homeBody} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
+      <View style={catalog.homeGutter}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('search_products')} onPress={() => router.navigate('/discover')}>
+          <RowView style={catalog.searchEntry}>
+            <Icon name="search-outline" color={colors.gold} size={19} />
+            <Label style={styles.flex}>{t('search_products')}</Label>
+            <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={17} color={colors.gold} />
+          </RowView>
+        </Pressable>
+        <Reveal>
+          <EditorialCover source={art.editorialIvory} title={t('editorial_title')} caption={t('editorial_caption')} action={t('editorial_action')}
+            onPress={() => router.push({ pathname: '/products', params: { feed: 'latest' } })} />
+        </Reveal>
+        <RowView style={catalog.quickLinks}>
+          <CatalogShortcut title={t('categories')} icon="grid-outline" onPress={() => router.push('/categories')} />
+          <CatalogShortcut title={t('brands')} icon="pricetags-outline" onPress={() => router.push('/brands')} />
+          <CatalogShortcut title={t('Flash Deal')} icon="flash-outline" onPress={() => router.navigate('/flash')} />
+        </RowView>
+      </View>
       {query.busy ? <HomeSkeleton /> : <Result {...query}>
-        <Carousel key={language} images={sliderData ? sliders(sliderData) : []} />
-        <HomeSection title={t('categories')} onPress={() => router.push('/categories')}>
+        <HomeSection title={t('explore_categories')} onPress={() => router.push('/categories')}>
           {categories ? <View style={catalog.homeCategoryList}><Horizontal>{rows(categories).slice(0, 4).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
             onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal></View> :
             <Notice message={t('request_failed')} retry={query.reload} error />}
@@ -203,25 +215,70 @@ export function Home() {
           const response = products[index];
           const entries = rows(response);
           if (response && !entries.length && section.key !== 'latest') return null;
-          return <HomeSection key={section.key} title={t(section.title)} onPress={section.key === 'latest' ? () => router.push('/products') : undefined}>
+          return <HomeSection key={section.key} title={t(section.title)}
+            onPress={() => router.push({ pathname: '/products', params: { feed: section.key } })}>
             <View style={catalog.homeProductList}>{response
               ? section.key === 'latest' ? <ProductGrid products={entries} />
                 : <Horizontal>{entries.map(product => <ProductCard key={productKey(product)} product={product} narrow />)}</Horizontal>
               : <Notice message={t('request_failed')} retry={query.reload} error />}</View>
           </HomeSection>;
         })}
+        {campaign.length > 0 && <HomeSection title={t('promotions')}>
+          <Carousel key={language} images={campaign} />
+        </HomeSection>}
       </Result>}
     </ScrollView>
   </View>;
 }
 type RowValue = Row | null;
 
+function CatalogShortcut({ title, icon, onPress }: { title: string; icon: 'grid-outline' | 'pricetags-outline' | 'flash-outline'; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
+    style={({ pressed }) => [catalog.shortcut, pressed && catalog.cardPressed]}>
+    <Icon name={icon} size={18} color={colors.gold} />
+    <Label weight="medium" numberOfLines={2} style={catalog.shortcutText}>{title}</Label>
+  </Pressable>;
+}
+
+export function Discover() {
+  const { call, t } = useRana();
+  const [search, setSearch] = useState('');
+  const load = useCallback(async (signal: AbortSignal) => rows(await call('categories', { signal })), [call]);
+  const categories = useQuery(load, []);
+  const submit = () => router.push({ pathname: '/products', params: { search: search.trim() } });
+  return <ScrollView style={styles.page} contentContainerStyle={catalog.discoverBody} keyboardShouldPersistTaps="handled"
+    refreshControl={<RefreshControl refreshing={categories.busy} onRefresh={categories.reload} />}>
+    <View style={catalog.discoverIntro}>
+      <BrandMark />
+      <Display style={catalog.discoverTitle}>{t('discover_title')}</Display>
+      <Label style={styles.muted}>{t('discover_caption')}</Label>
+    </View>
+    <RowView style={catalog.searchBox}>
+      <IconButton name="search-outline" color={colors.gold} label={t('search_products')} onPress={submit} />
+      <View style={styles.flex}><Field label={t('search_products')} hideLabel borderless value={search}
+        placeholder={t('search_products')} onChangeText={setSearch} keyboardType="web-search" returnKeyType="search" onSubmitEditing={submit} /></View>
+    </RowView>
+    <Reveal>
+      <EditorialCover source={art.editorialNoir} title={t('discover_noir')} action={t('featured_products')}
+        onPress={() => router.push({ pathname: '/products', params: { feed: 'featured' } })} />
+    </Reveal>
+    <Section title={t('explore_categories')}>
+      <Result {...categories} empty={!categories.data.length ? t('empty_list') : undefined}>
+        <RowView style={catalog.grid}>{categories.data.map(entry =>
+          <CategoryTile key={str(entry.id)} entry={entry}
+            onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</RowView>
+      </Result>
+    </Section>
+    <EditorialCover source={art.editorialDetail} title={t('discover_detail')} action={t('shop_collections')} onPress={() => router.push('/products')} />
+  </ScrollView>;
+}
+
 type Filters = { category_id: string; brand_id: string; rate: string; price_from: string; price_to: string };
 const blankFilters: Filters = { category_id: '', brand_id: '', rate: '', price_from: '', price_to: '' };
 
 export function Products() {
   const params = useLocalSearchParams<{ category?: string; brand?: string; title?: string; feed?: string; flash?: string; related?: string; search?: string }>();
-  const { call, t } = useRana();
+  const { call, t, rtl, language } = useRana();
   const [input, setInput] = useState(params.search ?? '');
   const [search, setSearch] = useState(params.search ?? '');
   const [sort, setSort] = useState('DESC');
@@ -229,12 +286,16 @@ export function Products() {
   const [filters, setFilters] = useState(initial);
   const [draft, setDraft] = useState(filters);
   const [showFilters, setShowFilters] = useState(false);
-  const [page, setPage] = useState(1);
+  const [more, setMore] = useState<{ key: string; page: number; items: Row[] }>();
+  const moreGeneration = useRef(0);
+  const action = useAction();
   const feed = sections.find(section => section.key === params.feed);
   const filtered = search || Object.values(filters).some(Boolean) || sort !== 'DESC' || params.flash || params.related;
-  const load = useCallback((signal: AbortSignal) => call(!filtered && feed ? feed.path : 'filter-products', {
+  const signature = JSON.stringify([language, feed?.key, search, sort, filters, params.flash, params.related]);
+  const requestPage = useCallback((page: number, signal?: AbortSignal) => call(!filtered && feed ? feed.path : 'filter-products', {
     signal, query: { page, search, sort, ...filters, flash_id: params.flash, related_product_id: params.related },
-  }), [call, feed, filtered, filters, page, params.flash, params.related, search, sort]);
+  }), [call, feed, filtered, filters, params.flash, params.related, search, sort]);
+  const load = useCallback((signal: AbortSignal) => requestPage(1, signal), [requestPage]);
   const query = useQuery(load, {});
   const categoryPath = params.category ? 'sub-categories/' + key(params.category) : 'categories';
   const loadOptions = useCallback(async (signal: AbortSignal) => {
@@ -243,30 +304,51 @@ export function Products() {
     return { categories: rows(categories), brands: rows(brands) };
   }, [call, categoryPath, showFilters]);
   const options = useQuery(loadOptions, { categories: [], brands: [] });
-  const products = rows(query.data);
+  const current = more?.key === signature ? more : undefined;
+  const products = [...new Map([...rows(query.data), ...(current?.items ?? [])]
+    .map(product => [productKey(product), product])).values()];
   const meta = record(query.data.meta);
-  const submit = () => { setSearch(input.trim()); setPage(1); };
+  const page = current?.page ?? 1;
+  const hasMore = page < (Number(meta.last_page) || 1);
+  const showMore = () => void action.run(async () => {
+    const generation = moreGeneration.current;
+    const response = await requestPage(page + 1);
+    if (generation !== moreGeneration.current) return;
+    setMore({ key: signature, page: page + 1, items: [...(current?.items ?? []), ...rows(response)] });
+  });
+  const reset = () => { moreGeneration.current += 1; setMore(undefined); action.setError(''); };
+  const submit = () => {
+    const nextSearch = input.trim();
+    if (nextSearch === search) return;
+    reset();
+    setSearch(nextSearch);
+  };
   const title = params.title || t(feed?.title ?? 'products');
-  return <Page title={title} refreshing={query.busy} reload={query.reload}>
-    <RowView>
-      <View style={styles.flex}><Field label={t('search_products')} placeholder={t('search_products')} value={input} onChangeText={setInput} returnKeyType="search" onSubmitEditing={submit} /></View>
-      <IconButton name="search-outline" label={t('Search')} onPress={submit} />
-      <IconButton name="options-outline" label={t('filter')} onPress={() => { setDraft(filters); setShowFilters(true); }} />
+  return <Page title={title} refreshing={query.busy} reload={() => { reset(); query.reload(); }}>
+    <RowView style={catalog.searchBox}>
+      <IconButton name="search-outline" label={t('Search')} color={colors.gold} onPress={submit} />
+      <View style={styles.flex}><Field label={t('search_products')} hideLabel borderless placeholder={t('search_products')}
+        keyboardType="web-search" value={input} onChangeText={setInput} returnKeyType="search" onSubmitEditing={submit} /></View>
     </RowView>
-    <RowView style={{ justifyContent: 'space-between' }}>
-      <Label>{t('result')} {str(meta.total, String(products.length))}</Label>
-      <TextButton title={t(sort === 'DESC' ? 'newest_first' : 'oldest_first')} onPress={() => { setSort(sort === 'DESC' ? 'ASC' : 'DESC'); setPage(1); }} />
+    <RowView style={catalog.filterBar}>
+      <Label style={[styles.flex, styles.muted]}>{t('result')} {str(meta.total, String(products.length))}</Label>
+      <TextButton title={t(sort === 'DESC' ? 'newest_first' : 'oldest_first')}
+        onPress={() => { reset(); setSort(sort === 'DESC' ? 'ASC' : 'DESC'); }} />
+      <Pressable accessibilityRole="button" onPress={() => { setDraft(filters); setShowFilters(true); }}>
+        <RowView style={catalog.filterButton}>
+          <Icon name="options-outline" color={colors.gold} size={17} />
+          <Label weight="medium" style={catalog.filterLabel}>{t('filter')}</Label>
+        </RowView>
+      </Pressable>
     </RowView>
     <Result {...query} empty={!products.length ? t('no_products') : undefined}><ProductGrid products={products} /></Result>
-    {!query.busy && !query.error && !!Number(meta.last_page) && <RowView style={{ justifyContent: 'space-between' }}>
-      <TextButton title={t('previous')} disabled={page === 1} onPress={() => setPage(page - 1)} />
-      <Label>{page} / {str(meta.last_page)}</Label>
-      <TextButton title={t('next')} disabled={page >= Number(meta.last_page)} onPress={() => setPage(page + 1)} />
-    </RowView>}
+    {!!action.error && <Notice message={action.error} error />}
+    {!query.busy && !query.error && hasMore && <Button title={t('load_more_products')} loading={action.busy} outline onPress={showMore} />}
     <Modal visible={showFilters} transparent animationType="slide" onRequestClose={() => setShowFilters(false)}>
-      <View style={catalog.overlay}><ScrollView style={catalog.sheet} contentContainerStyle={{ padding: 20, gap: 10 }}>
+      <View style={[catalog.overlay, directionStyle(rtl ? 'rtl' : 'ltr')]}><ScrollView style={catalog.sheet}
+        accessibilityViewIsModal keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 10 }}>
         <RowView style={{ justifyContent: 'space-between' }}>
-          <Label weight="bold">{t('filter')}</Label>
+          <Display>{t('filter')}</Display>
           <IconButton name="close-outline" label={t('close')} onPress={() => setShowFilters(false)} />
         </RowView>
         <Result {...options}>
@@ -284,8 +366,8 @@ export function Products() {
           <View style={styles.flex}><Field label={t('price_to')} keyboardType="decimal-pad" value={draft.price_to} onChangeText={price_to => setDraft({ ...draft, price_to })} /></View></RowView>
         <Section title={t('rating')}><Horizontal>{['', '1', '2', '3', '4', '5'].map(rate =>
           <Choice key={rate} label={rate ? rate + ' ★' : t('all')} active={draft.rate === rate} onPress={() => setDraft({ ...draft, rate })} />)}</Horizontal></Section>
-        <Button title={t('apply')} onPress={() => { setFilters(draft); setPage(1); setShowFilters(false); }} />
-        <Button title={t('clear_filters')} outline onPress={() => { setDraft(initial); setFilters(initial); setPage(1); setShowFilters(false); }} />
+        <Button title={t('apply')} onPress={() => { reset(); setFilters(draft); setShowFilters(false); }} />
+        <Button title={t('clear_filters')} outline onPress={() => { reset(); setDraft(initial); setFilters(initial); setShowFilters(false); }} />
       </ScrollView></View>
     </Modal>
   </Page>;
@@ -426,9 +508,10 @@ function ProductContent({ product, refreshing, reload }: { product: Row; refresh
     <Top title={str(product.name, t('product'))} right={<IconButton name="share-social-outline" label={t('share')}
       onPress={() => { void share().catch(() => undefined); }} />} />
     <ScrollView contentContainerStyle={catalog.productScroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('open_image_gallery')} disabled={!photoPaths.length}
+      <Pressable style={catalog.productHeroFrame} accessibilityRole="button" accessibilityLabel={t('open_image_gallery')} disabled={!photoPaths.length}
         onPress={() => openGallery(Math.max(0, photoPaths.indexOf(str(photo))))}>
         <Photo value={photo} style={catalog.hero} catalogMedia />
+        {photoPaths.length > 0 && <View style={catalog.galleryButton}><Icon name="expand-outline" size={19} color={colors.espresso} /></View>}
       </Pressable>
       {galleryIndex !== undefined && <ProductGallery photos={photoPaths} initialIndex={galleryIndex} onClose={() => openGallery(undefined)} />}
       <View style={styles.body}>
@@ -440,7 +523,7 @@ function ProductContent({ product, refreshing, reload }: { product: Row; refresh
             <Photo value={picture.path} style={catalog.thumb} catalogMedia />
           </Pressable>;
         })}</Horizontal>}
-        <Label weight="medium" style={catalog.screenTitle}>{str(product.name)}</Label>
+        <Display style={catalog.screenTitle}>{str(product.name)}</Display>
         <RowView>
           <Pressable accessibilityRole="button" accessibilityLabel={t('reviews')} style={styles.flex}
             onPress={() => router.push({ pathname: '/reviews/[id]', params: { id } })}>
@@ -535,21 +618,29 @@ export function Reviews() {
 }
 
 const catalog = StyleSheet.create({
-  header: { paddingHorizontal: 15, marginTop: 20, marginBottom: 20 },
-  welcome: { fontSize: 20, lineHeight: 28 },
-  headerButton: { width: 32, height: 42, justifyContent: 'center', alignItems: 'center' },
-  headerIcon: { width: 21, height: 23 },
-  drawerIcon: { width: 18, height: 18 },
+  header: { paddingHorizontal: 12, minHeight: 60, gap: 6, backgroundColor: colors.background },
   homeBody: { paddingBottom: 30 },
-  homeHeading: { minHeight: 31, justifyContent: 'space-between', paddingHorizontal: 15 },
-  homeTitle: { fontSize: 18, lineHeight: 23 },
-  homeSection: { marginTop: 12, gap: 5 },
-  viewAll: { fontSize: 12, color: '#606060' },
-  homeCategoryList: { paddingHorizontal: 10, minHeight: 100 },
-  homeCategoryTitle: { textAlign: 'center', color: '#606060' },
-  homeProductList: { paddingHorizontal: 15 },
+  homeGutter: { paddingHorizontal: 18, gap: 13 },
+  searchEntry: { paddingHorizontal: 14, minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 24, backgroundColor: colors.white },
+  searchBox: { paddingHorizontal: 6, minHeight: 50, borderWidth: 1, borderColor: colors.border, borderRadius: 26, backgroundColor: colors.white, gap: 0 },
+  filterBar: { gap: 4 },
+  filterButton: { gap: 5, minHeight: 43, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.white },
+  filterLabel: { fontSize: 11 },
+  quickLinks: { gap: 9 },
+  shortcut: { flex: 1, minHeight: 55, paddingVertical: 6, paddingHorizontal: 6, gap: 2, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  shortcutText: { textAlign: 'center', fontSize: 10, lineHeight: 16 },
+  homeHeading: { minHeight: 43, justifyContent: 'space-between', paddingHorizontal: 18 },
+  homeTitle: { fontSize: 24, lineHeight: 36, flexShrink: 1 },
+  homeSection: { marginTop: 18, gap: 6 },
+  viewAll: { fontSize: 11, color: colors.gold },
+  homeCategoryList: { paddingHorizontal: 18, minHeight: 104 },
+  homeCategoryTitle: { textAlign: 'center', color: colors.black, fontSize: 12 },
+  homeProductList: { paddingHorizontal: 18 },
   categorySkeleton: { height: 100, justifyContent: 'space-around', alignItems: 'flex-start', paddingTop: 8 },
-  sliderSkeleton: { height: 122, width: '90%', alignSelf: 'center' },
+  discoverBody: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 30, gap: 16 },
+  discoverIntro: { gap: 5 },
+  discoverTitle: { fontSize: 34, lineHeight: 47 },
   carousel: { gap: 7 },
   dots: { flexDirection: 'row', gap: 5, alignSelf: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
@@ -557,32 +648,39 @@ const catalog = StyleSheet.create({
   horizontal: { gap: 10, paddingVertical: 3 },
   horizontalEnd: { flexGrow: 1, justifyContent: 'flex-end' },
   leftToRight: directionStyle('ltr'),
-  grid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 },
-  product: { width: '48%', backgroundColor: colors.white, overflow: 'hidden' },
-  narrow: { width: 115, height: 165, overflow: 'hidden' },
-  narrowImage: { width: '100%', height: '100%' },
-  narrowTitle: { position: 'absolute', bottom: 0, width: '100%', height: 35, justifyContent: 'center', backgroundColor: '#0006', paddingHorizontal: 8 },
-  narrowLabel: { textAlign: 'center', color: colors.white, fontSize: 11 },
-  productImage: { width: '100%', aspectRatio: 0.82, backgroundColor: colors.background },
-  productText: { gap: 2, padding: 8 },
-  discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.gold, paddingHorizontal: 5, borderRadius: 4 },
+  grid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },
+  product: { width: '48%', backgroundColor: colors.white, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  narrow: { width: 141, overflow: 'hidden', borderRadius: 14 },
+  cardPressed: { opacity: 0.76 },
+  productFrame: { backgroundColor: colors.paper },
+  productImage: { width: '100%', aspectRatio: 0.79, backgroundColor: colors.paper },
+  productSkeleton: { width: 141 },
+  productText: { flex: 1, gap: 3, padding: 9 },
+  productName: { fontSize: 12, lineHeight: 19 },
+  prices: { gap: 6, flexWrap: 'wrap' },
+  priceText: { color: colors.gold, fontSize: 12 },
+  discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.white, paddingHorizontal: 7, borderRadius: 20 },
+  discountText: { color: colors.espresso, fontSize: 10 },
   slash: { textDecorationLine: 'line-through', color: colors.subtle },
-  circleTile: { width: 90, gap: 6, alignItems: 'center' },
-  circle: { width: 66, height: 66, backgroundColor: colors.background },
-  categoryLabel: { textAlign: 'center', fontSize: 11, color: colors.gold },
+  circleTile: { width: 87, gap: 6, alignItems: 'center' },
+  circle: { width: 73, height: 73, borderRadius: 36, backgroundColor: colors.paper },
+  categoryLabel: { fontSize: 10, lineHeight: 16, color: colors.muted },
   center: { textAlign: 'center' },
-  tile: { width: '48%', gap: 7, alignItems: 'center', borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 10 },
-  tileImage: { width: '100%', height: 96, borderRadius: 6 },
+  tile: { width: '48%', gap: 9, alignItems: 'center', borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 16, backgroundColor: colors.white },
+  tileImage: { width: '100%', height: 110, borderRadius: 10 },
   banner: { width: '100%', height: 142, borderRadius: 12 },
-  hero: { width: '100%', aspectRatio: 0.92, backgroundColor: colors.background },
+  hero: { width: '100%', aspectRatio: 0.92, backgroundColor: colors.paper, borderRadius: 22 },
+  productHeroFrame: { marginTop: 12, marginHorizontal: 18, borderRadius: 22, overflow: 'hidden' },
+  galleryButton: { position: 'absolute', bottom: 12, end: 12, width: 46, height: 46, borderRadius: 23,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   productScroll: { paddingBottom: 8 },
-  thumbFrame: { borderWidth: 2, borderColor: 'transparent' },
+  thumbFrame: { borderWidth: 2, borderColor: 'transparent', borderRadius: 9, overflow: 'hidden' },
   thumbActive: { borderColor: colors.gold },
   thumb: { width: 50, height: 70 },
   rating: { gap: 4 },
-  productActions: { paddingHorizontal: 20, minHeight: 80, backgroundColor: colors.white, boxShadow: '0px -2px 6px #00000015' },
+  productActions: { paddingHorizontal: 18, minHeight: 79, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.border },
   price: { fontSize: 19, color: colors.gold },
-  screenTitle: { fontSize: 19, lineHeight: 28 },
-  overlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },
-  sheet: { flexGrow: 0, maxHeight: '84%', backgroundColor: colors.white, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  screenTitle: { fontSize: 31, lineHeight: 41 },
+  overlay: { flex: 1, backgroundColor: '#21151170', justifyContent: 'flex-end' },
+  sheet: { flexGrow: 0, maxHeight: '84%', backgroundColor: colors.white, borderTopStartRadius: 24, borderTopEndRadius: 24 },
 });

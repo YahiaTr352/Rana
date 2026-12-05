@@ -4,13 +4,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { art, Button, Choice, colors, directionStyle, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
+import { BrandMark, Reveal } from '../components/editorial';
+import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
 import { ShopFeedback, useShopFeedback } from '../components/shop-feedback';
 import { backendUrl, htmlText, item, key, type Language, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
 import { RequireAccount } from './auth';
-import { AddressInfo, OrderLine } from './checkout';
+import { AddressInfo } from './checkout';
 
 const settings = [
   { label: 'language', icon: art.setting, route: '/language' },
@@ -65,13 +66,16 @@ export function ShopMenu({ close, home, hidden = false, standalone = false }: {
     {standalone && <Top title={t('menu')} />}
     <ScrollView keyboardShouldPersistTaps="handled" aria-hidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
-      <RowView style={drawer.header}>
-        <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={drawer.avatar} />
-        <View style={styles.flex}>
-          <Label style={drawer.title} numberOfLines={1}>{str(session?.user.name, t('guest_user'))}</Label>
-          {!!session && <Label style={styles.muted} numberOfLines={1}>{str(session.user.email)}</Label>}
-        </View>
-      </RowView>
+      <View style={drawer.header}>
+        <BrandMark light />
+        <RowView>
+          <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={drawer.avatar} />
+          <View style={styles.flex}>
+            <Label weight="bold" style={drawer.identity} numberOfLines={1}>{str(session?.user.name, t('guest_user'))}</Label>
+            {!!session && <Label style={drawer.identityEmail} numberOfLines={1}>{str(session.user.email)}</Label>}
+          </View>
+        </RowView>
+      </View>
       <View style={drawer.separator} />
       {menuRow(t('Home'), art.home, home)}
       {menuRow(t('all_products'), art.newProducts, () => open('/products'))}
@@ -149,14 +153,16 @@ export function Menu() {
 }
 
 const drawer = StyleSheet.create({
-  header: { paddingHorizontal: 15, paddingVertical: 20, gap: 6 },
-  avatar: { height: 60, width: 60, borderRadius: 30 },
+  header: { paddingHorizontal: 18, paddingVertical: 20, gap: 16, backgroundColor: colors.espresso },
+  avatar: { height: 48, width: 48, borderRadius: 24, backgroundColor: colors.paper },
+  identity: { color: colors.white, fontSize: 15 },
+  identityEmail: { color: '#EBDACC', fontSize: 11 },
   title: { fontSize: 17, lineHeight: 22 },
   icon: { width: 20, height: 20 },
   item: { minHeight: 50, paddingHorizontal: 16, gap: 16 },
-  separator: { height: 20, backgroundColor: '#E8E8E8', marginVertical: 10 },
+  separator: { height: 1, backgroundColor: colors.border, marginVertical: 8, marginHorizontal: 16 },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#00000045', padding: 40 },
-  dialog: { width: '100%', maxWidth: 350, paddingHorizontal: 12, paddingBottom: 20, gap: 8, backgroundColor: colors.white, borderRadius: 10 },
+  dialog: { width: '100%', maxWidth: 350, paddingHorizontal: 15, paddingBottom: 20, gap: 8, backgroundColor: colors.white, borderRadius: 19 },
   close: { alignSelf: 'flex-end' },
   dialogTitle: { fontSize: 22, lineHeight: 30, textAlign: 'center' },
   description: { fontSize: 17, color: colors.muted, textAlign: 'center', marginBottom: 4 },
@@ -172,14 +178,19 @@ export function Profile() {
   const counters = useQuery(load, {}, revision);
   const edit = () => router.push('/edit-profile');
   return <ScrollView style={styles.page} contentContainerStyle={account.profileBody}>
-    <RowView style={account.profileHeader}>
-      <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={account.headerAvatar} />
-      <View style={styles.flex}>
-        <Label style={drawer.title}>{str(session?.user.name, t('Profile'))}</Label>
-        {!!session && <Label style={account.profileEmail} numberOfLines={1}>{str(session.user.email)}</Label>}
+    <Reveal>
+      <View style={account.profileHeader}>
+        <Image source={art.editorialDetail} contentFit="cover" style={account.profileBanner} />
+        <RowView style={account.profileIdentity}>
+          <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={account.headerAvatar} />
+          <View style={styles.flex}>
+            <Display style={account.identityName}>{str(session?.user.name, t('Profile'))}</Display>
+            {!!session && <Label style={account.profileEmail} numberOfLines={1}>{str(session.user.email)}</Label>}
+          </View>
+          {!!session && <IconButton name="create-outline" color={colors.champagne} label={t('edit_profile')} onPress={edit} />}
+        </RowView>
       </View>
-      {!!session && <TextButton title={t('edit_profile')} onPress={edit} />}
-    </RowView>
+    </Reveal>
     {session ? <>
       <RowView style={account.counters}>
         {[
@@ -187,7 +198,7 @@ export function Profile() {
           { key: 'wishlist_item_count', title: 'favorite' },
           { key: 'order_count', title: 'orders' },
         ].map(({ key, title }) => <View key={key} style={account.counter}>
-          <Label style={account.count} weight="medium">{counters.busy ? '00' : str(counters.data[key], '0')}</Label>
+          <Display style={account.count} accessibilityRole="text">{counters.busy ? '–' : str(counters.data[key], '0')}</Display>
           <Label style={account.center}>{t(title)}</Label>
         </View>)}
       </RowView>
@@ -356,16 +367,32 @@ function FavoritesContent() {
     changed();
   });
   return <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
-    <Label weight="bold" style={account.name}>{t('favorite')}</Label>
+    <Display>{t('favorite')}</Display>
     {!!action.error && <Notice message={action.error} error />}
-    <Result {...query} empty={!query.data.length ? t('no_favorites') : undefined}>
+    <Result {...query}>
+      {!query.data.length && <View style={account.empty}>
+        <Icon name="heart-outline" color={colors.gold} size={32} />
+        <Label style={account.center}>{t('no_favorites')}</Label>
+        <Button title={t('shop_collections')} outline onPress={() => router.navigate('/discover')} />
+      </View>}
+      <RowView style={account.savedGrid}>
       {query.data.map(entry => {
         const product = record(entry.product ?? entry);
-        return <OrderLine key={str(entry.id)} title={str(product.name)} image={product.thumbnail_image} detail={currencyText(product.base_price)}
-          onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(product.id) } })}>
-          <RowView><IconButton name="heart" color={colors.gold} label={t('remove')} onPress={() => remove(product.id)} /></RowView>
-        </OrderLine>;
+        const title = str(product.name);
+        return <View key={str(entry.id ?? product.id)} style={account.savedItem}>
+          <Pressable accessibilityRole="button" accessibilityLabel={title} style={styles.flex}
+            onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(product.id) } })}>
+            <Photo value={product.thumbnail_image} style={account.savedPhoto} catalogMedia />
+            <View style={account.savedDetails}>
+              <Label weight="medium" numberOfLines={2}>{title}</Label>
+              <Label weight="bold" style={account.savedPrice}>{currencyText(product.base_price)}</Label>
+            </View>
+          </Pressable>
+          <View style={account.savedRemove}><IconButton name="heart" color={colors.gold} label={t('remove') + ' ' + title}
+            onPress={() => remove(product.id)} /></View>
+        </View>;
       })}
+      </RowView>
     </Result>
   </ScrollView>;
 }
@@ -579,24 +606,34 @@ export function Coupons() {
 }
 
 const account = StyleSheet.create({
-  avatar: { width: 55, height: 55, borderRadius: 28 },
-  headerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.background },
-  profileBody: { paddingBottom: 24 },
-  profileHeader: { paddingVertical: 25, paddingHorizontal: 20 },
-  profileEmail: { color: colors.blueGray, fontSize: 13 },
+  headerAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.paper },
+  profileBody: { paddingTop: 10, paddingBottom: 25 },
+  profileHeader: { marginHorizontal: 18, overflow: 'hidden', borderRadius: 21, backgroundColor: colors.espresso },
+  profileBanner: { width: '100%', height: 104 },
+  profileIdentity: { minHeight: 80, padding: 14 },
+  identityName: { color: colors.white, fontSize: 23, lineHeight: 30 },
+  profileEmail: { color: '#EBDACC', fontSize: 11 },
   profileHero: { alignItems: 'center', gap: 10, paddingVertical: 22 },
   profileAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: colors.background },
   name: { fontSize: 19, lineHeight: 29 },
-  counters: { paddingHorizontal: 20, marginTop: 10 },
-  counter: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: colors.black, paddingHorizontal: 5, paddingVertical: 12, gap: 6 },
-  count: { fontSize: 17, textAlign: 'center' },
-  profileDivider: { backgroundColor: '#E8E8E8', height: 10, marginTop: 25, marginBottom: 40 },
-  profileCard: { marginHorizontal: 20, padding: 20, borderRadius: 6, backgroundColor: colors.white, boxShadow: '0px 3px 6px #5454540D' },
-  profileShortcuts: { marginBottom: 22, gap: 15 },
+  counters: { paddingHorizontal: 18, marginTop: 12, gap: 7 },
+  counter: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.white,
+    paddingHorizontal: 5, paddingVertical: 9, gap: 2 },
+  count: { fontSize: 24, lineHeight: 31, color: colors.gold, textAlign: 'center' },
+  profileDivider: { backgroundColor: colors.border, height: 1, marginHorizontal: 18, marginVertical: 16 },
+  profileCard: { marginHorizontal: 18, padding: 12, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  profileShortcuts: { marginBottom: 14, gap: 9 },
   shortcutsRow: { justifyContent: 'space-around', alignItems: 'stretch', gap: 0 },
   shortcut: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingVertical: 8, paddingHorizontal: 4, gap: 6 },
   shortcutIcon: { width: 22, height: 24 },
   center: { textAlign: 'center' },
+  empty: { alignItems: 'center', borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 23, gap: 15 },
+  savedGrid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },
+  savedItem: { width: '48%', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  savedPhoto: { width: '100%', aspectRatio: 0.82, backgroundColor: colors.paper },
+  savedDetails: { padding: 10, gap: 4 },
+  savedPrice: { color: colors.gold, fontSize: 12 },
+  savedRemove: { position: 'absolute', top: 6, end: 6, backgroundColor: colors.white, borderRadius: 24 },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0005', padding: 20 },
   dialog: { width: '100%', maxWidth: 460, padding: 20, gap: 10, borderRadius: 12, backgroundColor: colors.white },
   coupon: { backgroundColor: '#FAF6EF' },

@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { art, Button, colors, directionStyle, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
+import { Reveal } from '../components/editorial';
+import { art, Button, colors, directionStyle, Display, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
 import { item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -22,6 +23,26 @@ export function openCheckout(value: unknown) {
 function cartItems(cart: Row) {
   const groups = Array.isArray(cart.data) ? cart.data.flat(1).map(record) : [];
   return groups.flatMap(entry => Array.isArray(entry.cart_items) ? rows(entry.cart_items) : entry.id ? [entry] : []);
+}
+
+const stages = [
+  { label: 'checkout_address_step', icon: 'location-outline' },
+  { label: 'checkout_delivery_step', icon: 'cube-outline' },
+  { label: 'checkout_payment_step', icon: 'card-outline' },
+] as const;
+
+function CheckoutProgress({ step }: { step: 0 | 1 | 2 }) {
+  const { t } = useRana();
+  return <View accessible accessibilityRole="progressbar"
+    accessibilityLabel={t('checkout_steps') + ', ' + t(stages[step].label)}
+    accessibilityValue={{ min: 1, max: 3, now: step + 1 }} style={checkout.progress}>
+    <RowView style={checkout.progressRow}>
+      {stages.map((stage, index) => <View key={stage.label} style={[checkout.stage, index === step && checkout.activeStage]}>
+        <Icon name={index < step ? 'checkmark' : stage.icon} color={index === step ? colors.white : colors.gold} size={19} />
+        <Label style={[checkout.stageLabel, index === step && checkout.activeStageLabel]} numberOfLines={1}>{t(stage.label)}</Label>
+      </View>)}
+    </RowView>
+  </View>;
 }
 
 function Total({ cart }: { cart: Row }) {
@@ -90,7 +111,7 @@ function CartContent() {
   });
   const items = query.data.items;
   return <View style={styles.page}>
-    <Label weight="medium" style={checkout.title}>{t('shopping_cart')}</Label>
+    <Display style={checkout.title}>{t('shopping_cart')}</Display>
     <ScrollView style={styles.flex} contentContainerStyle={checkout.cartList} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
     {!!action.error && !deleting && <Notice message={action.error} error />}
@@ -201,6 +222,7 @@ function ShipmentContent() {
     router.push({ pathname: '/shipping-method', params: { dhl: str(prices.dhl), express: str(prices.dhl_express) } });
   });
   return <Page title={t('shipping_address')} refreshing={query.busy} reload={query.reload}>
+    <CheckoutProgress step={0} />
     <Result {...query} empty={!query.data.length ? t('no_addresses') : undefined}>
       {query.data.map(address => <Pressable accessibilityRole="radio" aria-checked={str(address.id) === active}
         key={str(address.id)} style={[styles.panel, str(address.id) === active && styles.choiceActive]} onPress={() => select(str(address.id))}>
@@ -232,6 +254,7 @@ function ShippingMethodContent() {
     router.push('/summary');
   });
   return <Page title={t('shipping_information')}>
+    <CheckoutProgress step={1} />
     <Result {...query} empty={!query.data.length ? t('no_shipping') : undefined}>
       <Label weight="bold">{t('choose_delivery_type')}</Label>
       {query.data.map(method => {
@@ -279,6 +302,7 @@ function SummaryContent() {
     }
   });
   return <Page title={t('order_summary')}>
+    <CheckoutProgress step={2} />
     <Result {...query}>
       {!!query.data.items.length && <Section title={t('products')}>
         {query.data.items.map(entry => <RowView key={str(entry.id)} style={checkout.summaryItem}>
@@ -305,8 +329,14 @@ export function Summary() {
 export function PaymentDone() {
   const { result } = useLocalSearchParams<{ result?: string }>();
   const { t } = useRana();
+  const success = result === 'success';
   return <Page title={t('payment_method')}>
-    <Notice message={t(result === 'success' ? 'payment_done' : 'payment_canceled')} />
+    <Reveal><View style={checkout.paymentResult}>
+      <View style={checkout.statusIcon}>
+        <Icon name={success ? 'checkmark' : 'arrow-undo-outline'} color={colors.champagne} size={34} />
+      </View>
+      <Display style={checkout.resultText}>{t(success ? 'payment_done' : 'payment_canceled')}</Display>
+    </View></Reveal>
     <Button title={t('orders')} onPress={() => router.replace('/orders')} />
     <TextButton title={t('Home')} onPress={() => router.replace('/home')} />
   </Page>;
@@ -315,19 +345,22 @@ export function PaymentDone() {
 const checkout = StyleSheet.create({
   between: { justifyContent: 'space-between' },
   thumbnail: { width: 82, height: 88, borderRadius: 8, backgroundColor: colors.background },
-  title: { fontSize: 18, textAlign: 'center', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  title: { fontSize: 27, lineHeight: 38, textAlign: 'center', paddingVertical: 11, borderBottomWidth: 1,
+    borderColor: colors.border, backgroundColor: colors.white },
   cartList: { flexGrow: 1, paddingBottom: 10 },
-  cartItem: { minHeight: 110, paddingHorizontal: 16, paddingVertical: 10 },
+  cartItem: { minHeight: 110, paddingHorizontal: 10, paddingVertical: 10, marginHorizontal: 18, marginTop: 10,
+    borderRadius: 17, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
   cartProduct: { flex: 1 },
-  cartPhoto: { width: 100, backgroundColor: colors.background },
+  cartPhoto: { width: 91, borderRadius: 12, backgroundColor: colors.paper },
   cartText: { gap: 4 },
   quantity: { alignItems: 'center' },
   quantityText: { textAlign: 'center' },
-  separator: { height: 10, backgroundColor: '#E8E8E8' },
-  cartFooter: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 15, gap: 15 },
-  coupon: { borderColor: colors.blueGray, borderWidth: StyleSheet.hairlineWidth, gap: 0 },
-  applyCoupon: { borderRadius: 0, minHeight: 50, paddingHorizontal: 10 },
-  cartTotal: { minHeight: 50, paddingHorizontal: 15, justifyContent: 'space-between', backgroundColor: colors.background },
+  separator: { height: 2 },
+  cartFooter: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14, gap: 10, backgroundColor: colors.white,
+    borderTopWidth: 1, borderColor: colors.border },
+  coupon: { borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 3, gap: 0 },
+  applyCoupon: { borderRadius: 11, minHeight: 44, paddingHorizontal: 12 },
+  cartTotal: { minHeight: 50, paddingHorizontal: 15, justifyContent: 'space-between', backgroundColor: colors.paper, borderRadius: 13 },
   gold: { color: colors.gold },
   cartPrice: { color: colors.gold, fontSize: 20 },
   pricePlaceholder: { width: 70, height: 25, backgroundColor: colors.border },
@@ -335,9 +368,18 @@ const checkout = StyleSheet.create({
   dialog: { backgroundColor: colors.white, padding: 16, gap: 16, borderRadius: 10, width: '100%', maxWidth: 350, alignSelf: 'center' },
   dialogTitle: { fontSize: 18, textAlign: 'center' },
   center: { textAlign: 'center' },
-  shippingOption: { borderWidth: 1, borderColor: colors.border, borderRadius: 5, padding: 10, minHeight: 64 },
-  shippingSelected: { borderColor: colors.gold },
+  shippingOption: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, minHeight: 65, backgroundColor: colors.white },
+  shippingSelected: { borderColor: colors.gold, backgroundColor: colors.paper },
   carrierLogo: { width: 35, height: 35 },
   summaryItem: { marginBottom: 10 },
   summaryPhoto: { width: 50, height: 56 },
+  progress: { backgroundColor: colors.paper, padding: 5, borderRadius: 16, borderColor: colors.border, borderWidth: 1 },
+  progressRow: { gap: 4 },
+  stage: { flex: 1, minHeight: 51, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  activeStage: { backgroundColor: colors.espresso, borderRadius: 12 },
+  stageLabel: { textAlign: 'center', fontSize: 11, lineHeight: 20, color: colors.muted },
+  activeStageLabel: { color: colors.white },
+  paymentResult: { padding: 22, borderRadius: 22, alignItems: 'center', gap: 15, backgroundColor: colors.espresso },
+  statusIcon: { width: 66, height: 66, borderRadius: 33, borderWidth: 1, borderColor: colors.champagne, alignItems: 'center', justifyContent: 'center' },
+  resultText: { color: colors.white, textAlign: 'center', fontSize: 25, lineHeight: 37 },
 });

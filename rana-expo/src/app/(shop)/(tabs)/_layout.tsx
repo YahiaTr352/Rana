@@ -1,40 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image } from 'expo-image';
+import { type ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
 import { router, Tabs, useFocusEffect } from 'expo-router';
 import { useDrawerStatus } from 'expo-router/drawer';
 import { Animated, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { art, colors, directionStyle, Label, RowView } from '../../../components/ui';
+import { colors, directionStyle, Icon, Label, RowView } from '../../../components/ui';
 import { useShopFeedback } from '../../../components/shop-feedback';
 import { item } from '../../../lib/api';
 import { useQuery } from '../../../lib/query';
 import { useRana } from '../../../lib/state';
 
 const tabs = [
-  { name: 'home', label: 'Home', icon: art.logo },
-  { name: 'favorites', label: 'favorite', icon: art.heart },
-  { name: 'cart', label: 'cart', icon: art.shopping },
-  { name: 'flash', label: 'Flash Deal', icon: art.flashIcon },
-  { name: 'profile', label: 'Profile', icon: art.profile },
+  { name: 'home', label: 'Home', icon: 'home-outline', selected: 'home' },
+  { name: 'discover', label: 'discover_tab', icon: 'compass-outline', selected: 'compass' },
+  { name: 'favorites', label: 'favorite', icon: 'heart-outline', selected: 'heart' },
+  { name: 'cart', label: 'cart', icon: 'bag-outline', selected: 'bag' },
+  { name: 'profile', label: 'Profile', icon: 'person-outline', selected: 'person' },
 ] as const;
 
 export const unstable_settings = { initialRouteName: 'home' };
 
-function TabLabel({ label, icon, active }: { label: string; icon: number; active: boolean }) {
+function TabLabel({ label, icon, active }: { label: string; icon: ComponentProps<typeof Icon>['name']; active: boolean }) {
   const [scale] = useState(() => new Animated.Value(1));
   const previous = useRef(active);
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
-    if (previous.current === active) return;
+    if (previous.current === active || reducedMotion) return;
     previous.current = active;
     scale.setValue(0.8);
     const animation = Animated.timing(scale, { toValue: 1, duration: 200, useNativeDriver: Platform.OS !== 'web' });
     animation.start();
     return () => animation.stop();
-  }, [active, scale]);
-  const color = active ? colors.gold : colors.blueGray;
+  }, [active, reducedMotion, scale]);
+  const color = active ? colors.gold : colors.muted;
   return <Animated.View style={[styles.tabLabel, { transform: [{ scale }] }]}>
-    <Image source={icon} contentFit="contain" tintColor={color} style={styles.icon} />
-    <Label numberOfLines={1} style={[styles.label, { color }]}>{label}</Label>
+    <View style={[styles.iconWrap, active && styles.active]}>
+      <Icon name={icon} size={19} color={color} />
+    </View>
+    <Label numberOfLines={1} weight={active ? 'bold' : 'medium'} style={[styles.label, { color }]}>{label}</Label>
   </Animated.View>;
 }
 
@@ -68,7 +71,7 @@ export default function ShopTabs() {
   }, [drawerStatus, show, t]));
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.background, directionStyle(direction)]}>
-    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.white, ...directionStyle(direction) } }} tabBar={({ navigation, state }) =>
+    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background, ...directionStyle(direction) } }} tabBar={({ navigation, state }) =>
       <SafeAreaView edges={['bottom']} style={styles.bar}>
         <RowView style={styles.tabs}>{tabs.map(tab => {
           const route = state.routes.find(entry => entry.name === tab.name);
@@ -89,29 +92,28 @@ export default function ShopTabs() {
           return <Pressable key={tab.name} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected: active }}
             style={styles.tab} onPress={press}
             onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}>
-            {tab.name === 'home'
-              ? <Image source={tab.icon} contentFit="contain" style={styles.logo} />
-              : <TabLabel icon={tab.icon} label={t(tab.label)} active={active} />}
-            {tab.name === 'cart' && session && !count.busy && <View style={styles.badge}>
+            <TabLabel icon={active ? tab.selected : tab.icon} label={t(tab.label)} active={active} />
+            {tab.name === 'cart' && session && !count.busy && count.data > 0 && <View style={styles.badge}>
               <Label style={styles.badgeText}>{count.data}</Label>
             </View>}
           </Pressable>;
         })}</RowView>
       </SafeAreaView>}>
       {tabs.map(tab => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: t(tab.label) }} />)}
+      <Tabs.Screen name="flash" options={{ href: null }} />
     </Tabs>
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   background: { flex: 1, backgroundColor: colors.white },
-  bar: { backgroundColor: colors.white, boxShadow: '0px -2px 6px #00000029' },
-  tabs: { gap: 0, height: 65, paddingHorizontal: 10, paddingVertical: 3 },
+  bar: { backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.border, boxShadow: '0px -4px 22px #2F201A0E' },
+  tabs: { gap: 0, minHeight: 63, paddingHorizontal: 7, paddingVertical: 4 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  tabLabel: { flex: 1, paddingTop: 10, gap: 4, alignItems: 'center' },
-  logo: { width: 45, height: 45 },
-  icon: { width: 18, height: 18 },
-  label: { textAlign: 'center', fontSize: 11, lineHeight: 17 },
-  badge: { position: 'absolute', start: '57%', top: 5, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, paddingHorizontal: 2 },
+  tabLabel: { paddingTop: 3, paddingBottom: 3, gap: 1, alignItems: 'center', width: '100%' },
+  iconWrap: { width: 43, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  active: { backgroundColor: colors.paper },
+  label: { textAlign: 'center', fontSize: 10, lineHeight: 17, paddingHorizontal: 2 },
+  badge: { position: 'absolute', start: '60%', top: 3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, paddingHorizontal: 3 },
   badgeText: { color: colors.white, lineHeight: 16, fontSize: 9, textAlign: 'center' },
 });
