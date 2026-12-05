@@ -22,7 +22,7 @@ Open the URL printed by Expo. The local Metro preview forwards API and upload pa
 
 The local database dump references public catalogue photos whose files may be missing from the local server. `EXPO_PUBLIC_MEDIA_URL` can point to the Rana storefront to load these public catalogue images. Leave it unset when the local server already contains those files. Profile and support uploads still use the API host.
 
-For an Android device connected by USB with USB debugging approved and Expo Go for SDK 57 installed:
+For an Android device connected by USB with USB debugging approved and Expo Go for SDK 58 installed:
 
 ```powershell
 adb devices
@@ -33,7 +33,11 @@ npm.cmd start -- --go --localhost --android
 
 For an Android emulator, use the same reverse commands or set `EXPO_PUBLIC_API_URL=http://10.0.2.2:8000/api/v2/`. Rebuild the development APK when switching between HTTP and HTTPS or when changing native settings. On macOS use `npm run ios` for a simulator. A physical iOS device needs a backend URL it can reach and a signed build.
 
-For a separate Android development APK, run `npm.cmd run android`. The Expo SDK 57 native build uses Android SDK Platform 36, Build Tools 36.0.0, and NDK 27.1.12297006. The web preview and JavaScript exports can run with Node.js and npm alone.
+For a separate Android development APK, run `npm.cmd run android`. If you have a generated native project from SDK 57, regenerate it from the SDK 58 configuration before building. The web preview and JavaScript exports can run with Node.js and npm alone.
+
+The EAS `production` profile uses `macos-tahoe-26.6-xcode-27.2` for iOS builds.
+
+Expo is pinned to `58.1.0`. The development client is pinned to `58.0.21` while the launcher dependency required by `58.0.22` is unavailable from npm.
 
 For the local Laravel environment with `APP_ENV=local` and `DEV_FIXED_OTP=true`, use `111111` when the server requests a verification code. This code is controlled by Laravel. The Expo client always submits the digits the user enters.
 

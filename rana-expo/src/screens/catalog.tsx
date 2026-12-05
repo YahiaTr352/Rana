@@ -312,7 +312,7 @@ export function Products() {
   const [showFilters, setShowFilters] = useState(false);
   const [more, setMore] = useState<{ key: string; page: number; items: Row[] }>();
   const moreGeneration = useRef(0);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const position = useRef(0);
   const returnPosition = useRef<number | undefined>(undefined);
   useFocusEffect(useCallback(() => {

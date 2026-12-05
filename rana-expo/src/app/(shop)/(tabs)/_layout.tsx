@@ -1,5 +1,5 @@
-import { type ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
-import { router, Tabs, useFocusEffect } from 'expo-router';
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { router, Tabs, useFocusEffect, useIsFocused } from 'expo-router';
 import { useDrawerStatus } from 'expo-router/drawer';
 import { Animated, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -19,6 +19,11 @@ const tabs = [
 ] as const;
 
 export const unstable_settings = { initialRouteName: 'home' };
+
+function WebTabScene({ children }: { children: ReactNode }) {
+  const focused = useIsFocused();
+  return <View style={focused ? styles.scene : styles.hiddenScene}>{children}</View>;
+}
 
 function TabLabel({ label, icon, active }: { label: string; icon: ComponentProps<typeof Icon>['name']; active: boolean }) {
   const [scale] = useState(() => new Animated.Value(1));
@@ -71,7 +76,8 @@ export default function ShopTabs() {
   }, [drawerStatus, show, t]));
 
   return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.background, directionStyle(direction)]}>
-    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background, ...directionStyle(direction) } }} tabBar={({ navigation, state }) =>
+    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background, ...directionStyle(direction) } }}
+      screenLayout={Platform.OS === 'web' ? ({ children }) => <WebTabScene>{children}</WebTabScene> : undefined} tabBar={({ emitter, navigateToTab, state }) =>
       <SafeAreaView edges={['bottom']} style={styles.bar}>
         <RowView style={styles.tabs}>{tabs.map(tab => {
           const route = state.routes.find(entry => entry.name === tab.name);
@@ -86,12 +92,12 @@ export default function ShopTabs() {
               router.replace('/login');
               return;
             }
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!active && !event.defaultPrevented) navigation.navigate(route.name);
+            const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (!active && !event.defaultPrevented) navigateToTab(route.key);
           };
           return <Pressable key={tab.name} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected: active }}
             style={styles.tab} onPress={press}
-            onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}>
+            onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}>
             <TabLabel icon={active ? tab.selected : tab.icon} label={t(tab.label)} active={active} />
             {tab.name === 'cart' && session && !count.busy && count.data > 0 && <View style={styles.badge}>
               <Label style={styles.badgeText}>{count.data}</Label>
@@ -107,6 +113,8 @@ export default function ShopTabs() {
 
 const styles = StyleSheet.create({
   background: { flex: 1, backgroundColor: colors.white },
+  scene: { flex: 1 },
+  hiddenScene: { display: 'none' },
   bar: { backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.border, boxShadow: '0px -4px 22px #2F201A0E' },
   tabs: { gap: 0, minHeight: 63, paddingHorizontal: 7, paddingVertical: 4 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },

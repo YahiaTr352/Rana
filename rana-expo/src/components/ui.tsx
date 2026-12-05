@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useState } from 'react';
+import { type ComponentRef, type ReactNode, type Ref, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
   View, type ScrollViewProps, type TextInputProps, type TextProps, type ViewStyle, type StyleProp, useWindowDimensions,
@@ -166,7 +166,7 @@ export function Top({ title, right, onBack }: { title?: string; right?: ReactNod
 
 export function Page({ children, title, right, onBack, padded = true, refreshing, reload, scrollRef, onScroll }: {
   children: ReactNode; title?: string; right?: ReactNode; onBack?: () => void; padded?: boolean; refreshing?: boolean; reload?: () => void;
-  scrollRef?: Ref<ScrollView>; onScroll?: ScrollViewProps['onScroll'];
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>; onScroll?: ScrollViewProps['onScroll'];
 }) {
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.page}>
     {title !== undefined && <Top title={title} right={right} onBack={onBack} />}
