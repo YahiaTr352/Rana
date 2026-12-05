@@ -21,12 +21,12 @@ const settings = [
   { label: 'support', icon: art.support, route: '/support' },
 ] as const;
 const accountLinks = [
-  { label: 'addresses', icon: art.address, route: '/addresses' },
-  { label: 'orders', icon: art.order, route: '/orders' },
-  { label: 'favorite', icon: art.heart, route: '/favorites' },
-  { label: 'notifications', icon: art.notification, route: '/notifications' },
-  { label: 'cart', icon: art.shopping, route: '/cart' },
-  { label: 'returned_orders', icon: art.returned, route: '/returns' },
+  { label: 'addresses', icon: 'location-outline', route: '/addresses' },
+  { label: 'orders', icon: 'receipt-outline', route: '/orders' },
+  { label: 'favorite', icon: 'heart-outline', route: '/favorites' },
+  { label: 'notifications', icon: 'notifications-outline', route: '/notifications' },
+  { label: 'cart', icon: 'bag-handle-outline', route: '/cart' },
+  { label: 'returned_orders', icon: 'return-down-back-outline', route: '/returns' },
 ] as const;
 
 const drawerLanguages: [Language, string][] = [['de', 'Deutsch'], ['ar', 'العربية'], ['en', 'English']];
@@ -36,6 +36,7 @@ export function ShopMenu({ close, home, hidden = false, standalone = false }: {
   close: () => void; home: () => void; hidden?: boolean; standalone?: boolean;
 }) {
   const { t, rtl, session } = useRana();
+  const avatar = session?.user.avatar_original ?? session?.user.avatar;
   const show = useShopFeedback();
   const [dialog, setDialog] = useState<AccountDialogKind>();
 
@@ -55,40 +56,53 @@ export function ShopMenu({ close, home, hidden = false, standalone = false }: {
     close();
     router.replace('/login');
   };
-  const menuRow = (label: string, icon: number, onPress: () => void) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+  const menuRow = (label: string, icon: Parameters<typeof Icon>[0]['name'], onPress: () => void) =>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => pressed && drawer.pressed}>
       <RowView style={drawer.item}>
-        <Image source={icon} style={drawer.icon} contentFit="contain" tintColor="#BBBBBB" />
-        <Label style={drawer.title}>{label}</Label>
+        <View style={drawer.icon}><Icon name={icon} size={17} color={colors.gold} /></View>
+        <Label weight="medium" style={drawer.title}>{label}</Label>
+        <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={15} color={colors.subtle} />
       </RowView>
     </Pressable>;
   return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
     {standalone && <Top title={t('menu')} />}
-    <ScrollView keyboardShouldPersistTaps="handled" aria-hidden={hidden}
+    <ScrollView contentContainerStyle={drawer.body} keyboardShouldPersistTaps="handled" aria-hidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
       <View style={drawer.header}>
-        <BrandMark light />
+        <RowView style={drawer.top}>
+          <BrandMark light />
+          {!standalone && <IconButton name="close-outline" label={t('close')} color={colors.white} onPress={close} />}
+        </RowView>
         <RowView>
-          <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={drawer.avatar} />
+          {avatar ? <Photo value={avatar} fallback={art.person} style={drawer.avatar} /> :
+            <View style={drawer.avatar}><Icon name="person-outline" size={21} color={colors.espresso} /></View>}
           <View style={styles.flex}>
             <Label weight="bold" style={drawer.identity} numberOfLines={1}>{str(session?.user.name, t('guest_user'))}</Label>
             {!!session && <Label style={drawer.identityEmail} numberOfLines={1}>{str(session.user.email)}</Label>}
           </View>
         </RowView>
       </View>
-      <View style={drawer.separator} />
-      {menuRow(t('Home'), art.home, home)}
-      {menuRow(t('all_products'), art.newProducts, () => open('/products'))}
-      {menuRow(t('brands'), art.brands, () => open('/brands'))}
-      {menuRow(t('notifications'), art.notificationDrawer, () => open('/notifications', true))}
-      {menuRow(t('language'), art.setting, () => preference('language'))}
-      {menuRow(t('currency'), art.currency, () => preference('currency'))}
-      {menuRow(t('app_updates'), art.setting, () => open('/app-updates'))}
-      {menuRow(t('all_coupons'), art.coupon, () => open('/coupons', true))}
-      {menuRow(t('support'), art.support, () => open('/support', true))}
-      {menuRow(t('common_question'), art.faq, () => open('/faq', true))}
-      <View style={drawer.separator} />
-      {menuRow(t(session ? 'Logout' : 'Login'), art.logout, session ? () => setDialog('logout') : goToLogin)}
+      <View style={drawer.group}>
+        <Label weight="bold" style={drawer.groupLabel}>{t('menu_browse')}</Label>
+        {menuRow(t('Home'), 'home-outline', home)}
+        {menuRow(t('all_products'), 'grid-outline', () => open('/products'))}
+        {menuRow(t('brands'), 'pricetags-outline', () => open('/brands'))}
+        {menuRow(t('all_coupons'), 'ticket-outline', () => open('/coupons', true))}
+      </View>
+      <View style={drawer.group}>
+        <Label weight="bold" style={drawer.groupLabel}>{t('settings')}</Label>
+        {menuRow(t('notifications'), 'notifications-outline', () => open('/notifications'))}
+        {menuRow(t('language'), 'language-outline', () => preference('language'))}
+        {menuRow(t('currency'), 'cash-outline', () => preference('currency'))}
+        {menuRow(t('app_updates'), 'cloud-download-outline', () => open('/app-updates'))}
+      </View>
+      <View style={drawer.group}>
+        <Label weight="bold" style={drawer.groupLabel}>{t('menu_help')}</Label>
+        {menuRow(t('support'), 'chatbubble-outline', () => open('/support', true))}
+        {menuRow(t('common_question'), 'help-circle-outline', () => open('/faq', true))}
+      </View>
+      <Button title={t(session ? 'Logout' : 'Login')} outline={!!session} onPress={session ? () => setDialog('logout') : goToLogin} />
     </ScrollView>
     {dialog && <AccountDialog kind={dialog} dismiss={() => setDialog(undefined)} onPreference={home} onLogout={goToLogin} />}
   </SafeAreaView>;
@@ -154,14 +168,18 @@ export function Menu() {
 }
 
 const drawer = StyleSheet.create({
-  header: { paddingHorizontal: 18, paddingVertical: 20, gap: 16, backgroundColor: colors.espresso },
-  avatar: { height: 48, width: 48, borderRadius: 24, backgroundColor: colors.paper },
+  body: { padding: 12, paddingTop: 5, paddingBottom: 24, gap: 12 },
+  header: { paddingHorizontal: 13, paddingBottom: 13, paddingTop: 4, gap: 7, borderRadius: 20, backgroundColor: colors.espresso },
+  top: { justifyContent: 'space-between' },
+  avatar: { height: 44, width: 44, borderRadius: 22, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
   identity: { color: colors.white, fontSize: 15 },
   identityEmail: { color: '#EBDACC', fontSize: 11 },
-  title: { fontSize: 17, lineHeight: 22 },
-  icon: { width: 20, height: 20 },
-  item: { minHeight: 50, paddingHorizontal: 16, gap: 16 },
-  separator: { height: 1, backgroundColor: colors.border, marginVertical: 8, marginHorizontal: 16 },
+  title: { flex: 1, fontSize: 13, lineHeight: 21 },
+  icon: { width: 32, height: 32, borderRadius: 11, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
+  item: { minHeight: 46, paddingHorizontal: 8, gap: 9 },
+  pressed: { opacity: 0.65 },
+  group: { paddingVertical: 5, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.white },
+  groupLabel: { paddingHorizontal: 9, paddingTop: 3, fontSize: 11, color: colors.gold },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#00000045', padding: 40 },
   dialog: { width: '100%', maxWidth: 350, paddingHorizontal: 15, paddingBottom: 20, gap: 8, backgroundColor: colors.white, borderRadius: 19 },
   close: { alignSelf: 'flex-end' },
@@ -207,17 +225,17 @@ export function Profile() {
       <Reveal delay={70}>
         <View style={[account.profileCard, account.profileLinks]}>
           <Display style={account.groupTitle}>{t('account_activity')}</Display>
-          {accountLinks.map(entry => <MenuItem key={entry.label} title={t(entry.label)} icon={entry.icon}
+          {accountLinks.map(entry => <MenuItem key={entry.label} title={t(entry.label)} glyph={entry.icon}
             onPress={() => router.navigate(entry.route)} />)}
         </View>
       </Reveal>
       <View style={account.profileCard}>
         <Display style={account.groupTitle}>{t('settings')}</Display>
-        <MenuItem title={t('language')} icon={art.setting} onPress={() => setDialog('language')} />
-        <MenuItem title={t('currency')} icon={art.currency} onPress={() => setDialog('currency')} />
-        <MenuItem title={t('app_updates')} icon={art.setting} onPress={() => router.push('/app-updates')} />
-        <MenuItem title={t('Logout')} icon={art.logout} onPress={() => setDialog('logout')} />
-        <MenuItem title={t('delete_account')} icon={art.delete} onPress={() => router.push('/delete-account')} />
+        <MenuItem title={t('language')} glyph="language-outline" onPress={() => setDialog('language')} />
+        <MenuItem title={t('currency')} glyph="cash-outline" onPress={() => setDialog('currency')} />
+        <MenuItem title={t('app_updates')} glyph="cloud-download-outline" onPress={() => router.push('/app-updates')} />
+        <MenuItem title={t('Logout')} glyph="log-out-outline" onPress={() => setDialog('logout')} />
+        <MenuItem title={t('delete_account')} glyph="trash-outline" onPress={() => router.push('/delete-account')} />
       </View>
       {dialog && <AccountDialog kind={dialog} dismiss={() => setDialog(undefined)} onLogout={() => router.replace('/login')} />}
     </> : <RowView style={styles.body}>
@@ -555,23 +573,59 @@ function NotificationsContent() {
   const load = useCallback(async (signal: AbortSignal) => rows(await call('firebase-notifications', { signal })), [call]);
   const query = useQuery(load, []);
   return <Page title={t('notifications')} refreshing={query.busy} reload={query.reload}>
-    <Result {...query} empty={!query.data.length ? t('no_notifications') : undefined}>
-      {query.data.map((entry, index) => <Pressable key={str(entry.id, String(index))} accessibilityRole="button" style={styles.panel} onPress={() => {
+    <Result {...query}>
+      {!query.data.length && <NotificationEmpty />}
+      {query.data.map((entry, index) => {
         const id = str(entry.item_type_id);
-        if (id && entry.item_type === 'product') router.push({ pathname: '/product/[id]', params: { id } });
-        if (id && entry.item_type === 'order') router.push({ pathname: '/order/[id]', params: { id } });
-      }}>
-        <Label weight="bold">{str(entry.title)}</Label>
-        <Label>{htmlText(entry.text ?? entry.body)}</Label>
-        <Label style={styles.muted}>{str(entry.created_at)}</Label>
-      </Pressable>)}
+        const type = str(entry.item_type);
+        const message = htmlText(entry.text ?? entry.body);
+        const linked = Boolean(id && (type === 'product' || type === 'order'));
+        const content = <RowView style={notifications.card}>
+          <View style={notifications.icon}><Icon name={type === 'order' ? 'bag-check-outline' : type === 'product' ? 'pricetag-outline' : 'notifications-outline'}
+            size={19} color={colors.gold} /></View>
+          <View style={styles.flex}>
+            <Label weight="bold">{str(entry.title, t('notifications'))}</Label>
+            {!!message && <Label style={notifications.message}>{message}</Label>}
+            {!!str(entry.created_at) && <Label style={notifications.time}>{str(entry.created_at)}</Label>}
+          </View>
+        </RowView>;
+        const entryKey = str(entry.id, String(index));
+        return linked ? <Pressable key={entryKey} accessibilityRole="button" style={({ pressed }) => pressed && drawer.pressed} onPress={() => {
+          if (type === 'product') router.push({ pathname: '/product/[id]', params: { id } });
+          else router.push({ pathname: '/order/[id]', params: { id } });
+        }}>{content}</Pressable> : <View key={entryKey}>{content}</View>;
+      })}
     </Result>
   </Page>;
 }
 
 export function Notifications() {
-  return <RequireAccount><NotificationsContent /></RequireAccount>;
+  const { session, t } = useRana();
+  return session ? <NotificationsContent /> :
+    <Page title={t('notifications')}><NotificationEmpty guest /></Page>;
 }
+
+function NotificationEmpty({ guest = false }: { guest?: boolean }) {
+  const { t } = useRana();
+  return <Reveal><View style={notifications.empty}>
+    <View style={notifications.emptyIcon}><Icon name="notifications-outline" size={30} color={colors.espresso} /></View>
+    <Display style={notifications.title}>{t(guest ? 'notifications_guest_title' : 'no_notifications')}</Display>
+    <Label style={notifications.caption}>{t(guest ? 'notifications_guest_hint' : 'notifications_empty_hint')}</Label>
+    {guest && <Button title={t('Login')} style={notifications.action} onPress={() => router.push('/login')} />}
+  </View></Reveal>;
+}
+
+const notifications = StyleSheet.create({
+  card: { alignItems: 'flex-start', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 17, padding: 13 },
+  icon: { width: 38, height: 38, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
+  message: { fontSize: 13, color: colors.muted },
+  time: { fontSize: 11, lineHeight: 18, marginTop: 4, color: colors.subtle },
+  empty: { alignItems: 'center', backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 23, padding: 20, paddingVertical: 28, gap: 9 },
+  emptyIcon: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose, marginBottom: 4 },
+  title: { fontSize: 22, lineHeight: 32, textAlign: 'center' },
+  caption: { color: colors.muted, textAlign: 'center', fontSize: 13, lineHeight: 21 },
+  action: { alignSelf: 'stretch', marginTop: 7 },
+});
 
 export function FAQ() {
   const { call, t } = useRana();

@@ -5,10 +5,9 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'exp
 import type { DrawerNavigationProp } from 'expo-router/drawer';
 import type { ParamListBase } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { BrandMark, EditorialCover, Reveal } from '../components/editorial';
 import { ProductGallery } from '../components/product-gallery';
-import { useShopFeedback } from '../components/shop-feedback';
 import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
 import { htmlText, item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
@@ -21,6 +20,7 @@ const sections = [
 ];
 
 const skeletonImage = require('../../assets/images/loading.gif');
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 function HomeSection({ title, onPress, children }: { title: string; onPress?: () => void; children: React.ReactNode }) {
   const { t } = useRana();
@@ -60,9 +60,16 @@ const showProduct = (product: Row) => {
 
 export function ProductCard({ product, narrow = false, onOpen = showProduct }: { product: Row; narrow?: boolean; onOpen?: (product: Row) => void }) {
   const { t, currencyText } = useRana();
+  const { width } = useWindowDimensions();
+  const railWidth = Math.min(212, Math.max(118, (width - 42) * 0.49));
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const name = str(product.name, t('product'));
-  return <Pressable accessibilityRole="button" accessibilityLabel={name}
-    style={({ pressed }) => [catalog.product, narrow && catalog.narrow, pressed && catalog.cardPressed]} onPress={() => onOpen(product)}>
+  return <AnimatedPressable accessibilityRole="button" accessibilityLabel={name}
+    style={[catalog.product, narrow && { width: railWidth }, motion]} onPress={() => onOpen(product)}
+    onPressIn={() => { if (!reducedMotion) scale.set(withTiming(0.98, { duration: 100 })); }}
+    onPressOut={() => { if (!reducedMotion) scale.set(withSpring(1, { damping: 21, stiffness: 275 })); }}>
     <View style={catalog.productFrame}>
       <Photo value={product.thumbnail_image ?? product.image} style={catalog.productImage} catalogMedia />
       {product.has_discount === true && !!str(product.discount) &&
@@ -76,7 +83,7 @@ export function ProductCard({ product, narrow = false, onOpen = showProduct }: {
         {product.has_discount === true && <Label style={[styles.muted, catalog.slash]}>{currencyText(product.stroked_price, true)}</Label>}
       </RowView>
     </View>
-  </Pressable>;
+  </AnimatedPressable>;
 }
 
 function ProductGrid({ products, onOpen }: { products: Row[]; onOpen?: (product: Row) => void }) {
@@ -92,7 +99,8 @@ function HomeCollection({ section, response, reload }: { section: typeof section
   const browse = () => router.push({ pathname: '/products', params: { feed: section.key } });
   return <HomeSection title={t(section.title)} onPress={browse}>
     <View style={catalog.homeProductList}>
-      {response ? <Horizontal>{entries.map(product => <ProductCard key={productKey(product)} product={product} narrow />)}</Horizontal> :
+      {response ? section.key === 'latest' ? <ProductGrid products={entries.slice(0, 4)} /> :
+        <Horizontal>{entries.map(product => <ProductCard key={productKey(product)} product={product} narrow />)}</Horizontal> :
         <Notice message={t('request_failed')} retry={reload} error />}
     </View>
   </HomeSection>;
@@ -177,8 +185,7 @@ function Carousel({ images }: { images: Row[] }) {
 }
 
 export function Home() {
-  const { call, t, language, rtl, session } = useRana();
-  const show = useShopFeedback();
+  const { call, t, language, rtl } = useRana();
   const navigation = useNavigation<DrawerNavigationProp<ParamListBase>>('/(shop)');
   const load = useCallback(async (signal: AbortSignal) => {
     const paths = ['sliders', 'categories/home', ...sections.map(section => section.path)];
@@ -197,7 +204,7 @@ export function Home() {
       <IconButton name="menu-outline" label={t('menu')} onPress={() => navigation.openDrawer()} />
       <View style={styles.flex}><BrandMark /></View>
       <IconButton name="notifications-outline" label={t('notifications')}
-        onPress={() => session ? router.push('/notifications') : show(t('login_required'))} />
+        onPress={() => router.push('/notifications')} />
     </RowView>
     <ScrollView contentContainerStyle={catalog.homeBody} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
       <View style={catalog.homeGutter}>
@@ -208,34 +215,25 @@ export function Home() {
             <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={17} color={colors.gold} />
           </RowView>
         </Pressable>
-      </View>
-      <Reveal>
-        <View style={catalog.edition}>
-          <EditorialCover source={art.editorialIvory} title={t('editorial_title')} caption={t('editorial_caption')} action={t('editorial_action')}
-            onPress={() => router.push({ pathname: '/products', params: { feed: 'latest' } })} />
-          {!query.busy && !query.error && <HomeCollection section={sections[2]} response={latest} reload={query.reload} />}
-        </View>
-      </Reveal>
-      <View style={catalog.homeGutter}>
         <RowView style={catalog.quickLinks}>
           <CatalogShortcut title={t('categories')} icon="grid-outline" onPress={() => router.push('/categories')} />
           <CatalogShortcut title={t('brands')} icon="pricetags-outline" onPress={() => router.push('/brands')} />
           <CatalogShortcut title={t('Flash Deal')} icon="flash-outline" onPress={() => router.navigate('/flash')} />
         </RowView>
+        <Reveal>
+          <EditorialCover source={art.editorialPlum} title={t('editorial_title')} action={t('editorial_action')}
+            onPress={() => router.push({ pathname: '/products', params: { feed: 'latest' } })} />
+        </Reveal>
       </View>
       {query.busy ? <HomeSkeleton /> : <Result {...query}>
+        <HomeCollection section={sections[2]} response={latest} reload={query.reload} />
         <HomeSection title={t('explore_categories')} onPress={() => router.push('/categories')}>
           {categories ? <View style={catalog.homeCategoryList}><Horizontal>{rows(categories).slice(0, 4).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
             onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal></View> :
             <Notice message={t('request_failed')} retry={query.reload} error />}
         </HomeSection>
-        {(!featured || rows(featured).length > 0) && <Reveal delay={90}>
-          <View style={catalog.edition}>
-            <EditorialCover source={art.editorialNoir} title={t('discover_noir')} action={t('featured_products')} compact
-              onPress={() => router.push({ pathname: '/products', params: { feed: 'featured' } })} />
-            <HomeCollection section={sections[1]} response={featured} reload={query.reload} />
-          </View>
-        </Reveal>}
+        <HomeSection title={t('editorial_stories')}><View style={catalog.homeProductList}><EditorialStories /></View></HomeSection>
+        <HomeCollection section={sections[1]} response={featured} reload={query.reload} />
         <HomeCollection section={sections[0]} response={best} reload={query.reload} />
         {campaign.length > 0 && <HomeSection title={t('promotions')}>
           <Carousel key={language} images={campaign} />
@@ -289,12 +287,20 @@ export function Discover() {
         })}</View>
       </Result>
     </Section>
-    <Reveal delay={80}>
+    <Section title={t('editorial_stories')}><EditorialStories /></Section>
+  </ScrollView>;
+}
+
+function EditorialStories() {
+  const { t } = useRana();
+  return <Reveal>
+    <RowView style={catalog.stories}>
       <EditorialCover source={art.editorialNoir} title={t('discover_noir')} action={t('featured_products')} compact
         onPress={() => router.push({ pathname: '/products', params: { feed: 'featured' } })} />
-    </Reveal>
-    <EditorialCover source={art.editorialDetail} title={t('discover_detail')} action={t('shop_collections')} onPress={() => router.push('/products')} />
-  </ScrollView>;
+      <EditorialCover source={art.editorialDetail} title={t('discover_detail')} action={t('shop_collections')} compact
+        onPress={() => router.push('/products')} />
+    </RowView>
+  </Reveal>;
 }
 
 type Filters = { category_id: string; brand_id: string; rate: string; price_from: string; price_to: string };
@@ -691,30 +697,30 @@ export function Reviews() {
 }
 
 const catalog = StyleSheet.create({
-  header: { paddingHorizontal: 12, minHeight: 60, gap: 6, backgroundColor: colors.background },
+  header: { paddingHorizontal: 11, minHeight: 54, gap: 6, backgroundColor: colors.background },
   homeBody: { paddingBottom: 30 },
-  homeGutter: { paddingHorizontal: 18, gap: 13 },
-  edition: { marginHorizontal: 18, marginVertical: 12, borderRadius: 24, paddingBottom: 9, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
-  searchEntry: { paddingHorizontal: 14, minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 24, backgroundColor: colors.white },
+  homeGutter: { paddingHorizontal: 16, gap: 10 },
+  searchEntry: { paddingHorizontal: 14, minHeight: 46, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.white },
   searchBox: { paddingHorizontal: 6, minHeight: 50, borderWidth: 1, borderColor: colors.border, borderRadius: 26, backgroundColor: colors.white, gap: 0 },
   filterBar: { gap: 4 },
   filterButton: { gap: 5, minHeight: 43, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.white },
   filterLabel: { fontSize: 11 },
-  quickLinks: { gap: 9 },
-  shortcut: { flex: 1, minHeight: 55, paddingVertical: 6, paddingHorizontal: 6, gap: 2, alignItems: 'center', justifyContent: 'center',
-    borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  quickLinks: { gap: 7 },
+  shortcut: { flex: 1, flexDirection: 'row', minHeight: 44, paddingVertical: 6, paddingHorizontal: 4, gap: 4, alignItems: 'center', justifyContent: 'center',
+    borderRadius: 14, backgroundColor: colors.paper },
   shortcutText: { textAlign: 'center', fontSize: 10, lineHeight: 16 },
-  homeHeading: { minHeight: 43, justifyContent: 'space-between', paddingHorizontal: 18 },
-  homeTitle: { fontSize: 24, lineHeight: 36, flexShrink: 1 },
-  homeSection: { marginTop: 18, gap: 6 },
+  homeHeading: { minHeight: 42, justifyContent: 'space-between', paddingHorizontal: 16 },
+  homeTitle: { fontSize: 21, lineHeight: 30, flexShrink: 1 },
+  homeSection: { marginTop: 14, gap: 4 },
   viewAll: { fontSize: 11, color: colors.gold },
   homeCategoryList: { paddingHorizontal: 18, minHeight: 104 },
   homeCategoryTitle: { textAlign: 'center', color: colors.black, fontSize: 12 },
-  homeProductList: { paddingHorizontal: 18 },
+  homeProductList: { paddingHorizontal: 16 },
+  stories: { alignItems: 'stretch' },
   categorySkeleton: { height: 100, justifyContent: 'space-around', alignItems: 'flex-start', paddingTop: 8 },
   discoverBody: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 30, gap: 16 },
   discoverIntro: { gap: 5 },
-  discoverTitle: { fontSize: 34, lineHeight: 47 },
+  discoverTitle: { fontSize: 26, lineHeight: 36 },
   directory: { borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.white, paddingHorizontal: 10, paddingVertical: 4 },
   directoryRow: { minHeight: 59, gap: 12, paddingVertical: 6 },
   directoryPhoto: { width: 46, height: 46, borderRadius: 11, backgroundColor: colors.paper },
@@ -730,10 +736,10 @@ const catalog = StyleSheet.create({
   narrow: { width: 141, overflow: 'hidden', borderRadius: 14 },
   cardPressed: { opacity: 0.76 },
   productFrame: { backgroundColor: colors.paper },
-  productImage: { width: '100%', aspectRatio: 0.79, backgroundColor: colors.paper },
+  productImage: { width: '100%', aspectRatio: 0.85, backgroundColor: colors.paper },
   productSkeleton: { width: 141 },
   productText: { flex: 1, gap: 3, padding: 9 },
-  productName: { fontSize: 12, lineHeight: 19 },
+  productName: { fontSize: 13, lineHeight: 20 },
   prices: { gap: 6, flexWrap: 'wrap' },
   priceText: { color: colors.gold, fontSize: 12 },
   discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.white, paddingHorizontal: 7, borderRadius: 20 },

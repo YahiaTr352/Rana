@@ -11,9 +11,10 @@ import { imageUrl } from '../lib/api';
 import { useRana } from '../lib/state';
 
 export const colors = {
-  gold: '#89572F', champagne: '#DEBC91', black: '#251B16', white: '#FFFDF9', background: '#F8F3EB',
-  paper: '#F3EAE0', espresso: '#2F201A', line: '#D4B798',
-  border: '#E5D8CB', muted: '#64564C', subtle: '#76685C', red: '#A83436', blueGray: '#AC9A8B',
+  gold: '#785447', champagne: '#E4C2AA', black: '#241D24', white: '#FFFCFA', background: '#F8F4F1',
+  paper: '#F1E8E4', espresso: '#30212E', line: '#D8BBB2',
+  border: '#EADFDA', muted: '#675B62', subtle: '#75656B', red: '#A83445', blueGray: '#AC9AA2',
+  rose: '#EED9D7',
 };
 
 export const art = {
@@ -21,6 +22,7 @@ export const art = {
   logo: require('../../assets/logo_without_name.png'),
   banner: require('../../assets/images/backgroundSplash.png'),
   editorialIvory: require('../../assets/images/editorial-ivory.jpg'),
+  editorialPlum: require('../../assets/images/rana-plum-campaign.jpg'),
   editorialNoir: require('../../assets/images/editorial-noir.jpg'),
   editorialDetail: require('../../assets/images/editorial-detail.jpg'),
   brand: require('../../assets/images/brand_image.png'),
@@ -206,13 +208,14 @@ export function Section({ title, action, children }: { title: string; action?: (
   </View>;
 }
 
-export function MenuItem({ title, detail, icon, onPress }: {
-  title: string; detail?: string; icon?: ImageSource | number; onPress: () => void;
+export function MenuItem({ title, detail, icon, glyph, onPress }: {
+  title: string; detail?: string; icon?: ImageSource | number; glyph?: Parameters<typeof Icon>[0]['name']; onPress: () => void;
 }) {
   const { rtl } = useRana();
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
     <RowView style={styles.menuItem}>
-      {!!icon && <Image source={icon} contentFit="contain" style={styles.menuIcon} />}
+      {glyph ? <View style={styles.menuGlyph}><Icon name={glyph} size={17} color={colors.gold} /></View> :
+        !!icon && <Image source={icon} contentFit="contain" style={styles.menuIcon} />}
       <View style={styles.flex}><Label weight="medium">{title}</Label>{!!detail && <Label style={styles.muted}>{detail}</Label>}</View>
       <Icon name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={colors.subtle} />
     </RowView>
@@ -239,7 +242,7 @@ export const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 28, gap: 14 },
   flex: { flex: 1 },
   label: { fontSize: 14, color: colors.black, lineHeight: 22 },
-  display: { fontSize: 31, lineHeight: 41 },
+  display: { fontSize: 27, lineHeight: 37 },
   muted: { color: colors.muted, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
@@ -256,7 +259,7 @@ export const styles = StyleSheet.create({
   multiline: { minHeight: 105, textAlignVertical: 'top' },
   heading: { alignItems: 'center', gap: 7, paddingVertical: 7 },
   headingLogo: { width: 70, height: 70 },
-  title: { fontSize: 32, lineHeight: 42, textAlign: 'center' },
+  title: { fontSize: 28, lineHeight: 38, textAlign: 'center' },
   subtitle: { color: colors.muted, fontSize: 13, lineHeight: 22, textAlign: 'center' },
   top: { minHeight: 60, paddingHorizontal: 10, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: colors.white },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 23, lineHeight: 34 },
@@ -270,6 +273,7 @@ export const styles = StyleSheet.create({
   sectionLabel: { fontSize: 22, lineHeight: 34, flexShrink: 1 },
   menuItem: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, minHeight: 56, paddingHorizontal: 6 },
   menuIcon: { width: 24, height: 24 },
+  menuGlyph: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
   choice: { padding: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white },
   choiceActive: { borderColor: colors.gold, backgroundColor: colors.paper },
   panel: { padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 16, gap: 8, backgroundColor: colors.white },

@@ -62,7 +62,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  background: { flex: 1, alignItems: 'center', backgroundColor: '#E9DFD3' },
+  background: { flex: 1, alignItems: 'center', backgroundColor: colors.paper },
   app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 600 : undefined, backgroundColor: colors.background },
   splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.espresso },
   statusBar: { position: 'absolute', top: 0, width: '100%', backgroundColor: colors.espresso },

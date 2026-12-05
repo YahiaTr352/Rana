@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import Drawer, { type DrawerContentComponentProps, useDrawerStatus } from 'expo-router/drawer';
+import { Drawer, type DrawerContentComponentProps, useDrawerStatus } from 'expo-router/drawer';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { ShopFeedback } from '../../components/shop-feedback';
-import { directionStyle } from '../../components/ui';
+import { colors, directionStyle } from '../../components/ui';
 import { ShopMenu } from '../../screens/account';
 import { useRana } from '../../lib/state';
 
@@ -26,9 +26,9 @@ export default function ShopLayout() {
       screenOptions={{
         headerShown: false,
         drawerPosition: rtl ? 'right' : 'left',
-        drawerStyle: [styles.drawer, directionStyle(direction), { width: Math.min(304, width) }],
+        drawerStyle: [styles.drawer, directionStyle(direction), { width: Math.min(326, width - 34) }],
         drawerType: 'front',
-        overlayColor: 'rgba(0, 0, 0, 0.54)',
+        overlayColor: 'rgba(36, 29, 36, 0.48)',
       }}>
       <Drawer.Screen name="(tabs)" />
     </Drawer>
@@ -36,5 +36,5 @@ export default function ShopLayout() {
 }
 
 const styles = StyleSheet.create({
-  drawer: { backgroundColor: '#FFFFFF', borderRadius: 0 },
+  drawer: { backgroundColor: colors.background },
 });

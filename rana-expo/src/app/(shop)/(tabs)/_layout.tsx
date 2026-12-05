@@ -1,8 +1,8 @@
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { router, Tabs, useFocusEffect, useIsFocused } from 'expo-router';
 import { useDrawerStatus } from 'expo-router/drawer';
-import { Animated, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, directionStyle, Icon, Label, RowView } from '../../../components/ui';
 import { useShopFeedback } from '../../../components/shop-feedback';
@@ -26,24 +26,39 @@ function WebTabScene({ children }: { children: ReactNode }) {
 }
 
 function TabLabel({ label, icon, active }: { label: string; icon: ComponentProps<typeof Icon>['name']; active: boolean }) {
-  const [scale] = useState(() => new Animated.Value(1));
-  const previous = useRef(active);
+  const lift = useSharedValue(active ? 1 : 0);
   const reducedMotion = useReducedMotion();
   useEffect(() => {
-    if (previous.current === active || reducedMotion) return;
-    previous.current = active;
-    scale.setValue(0.8);
-    const animation = Animated.timing(scale, { toValue: 1, duration: 200, useNativeDriver: Platform.OS !== 'web' });
-    animation.start();
-    return () => animation.stop();
-  }, [active, reducedMotion, scale]);
-  const color = active ? colors.gold : colors.muted;
-  return <Animated.View style={[styles.tabLabel, { transform: [{ scale }] }]}>
-    <View style={[styles.iconWrap, active && styles.active]}>
-      <Icon name={icon} size={19} color={color} />
-    </View>
-    <Label numberOfLines={1} weight={active ? 'bold' : 'medium'} style={[styles.label, { color }]}>{label}</Label>
-  </Animated.View>;
+    const value = active ? 1 : 0;
+    lift.value = reducedMotion ? value : withSpring(value, { damping: 17, stiffness: 235 });
+  }, [active, lift, reducedMotion]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * 2 }, { scale: 1 + lift.value * 0.08 }] }));
+  return <View style={styles.tabLabel}>
+    <Animated.View style={[styles.iconWrap, motion]}>
+      <Icon name={icon} size={20} color={active ? colors.espresso : '#E5D3DC'} />
+    </Animated.View>
+    <Label numberOfLines={1} weight={active ? 'bold' : 'medium'} style={[styles.label, active && styles.selectedLabel]}>{label}</Label>
+  </View>;
+}
+
+function TabTrack({ active, rtl, children }: { active: number; rtl: boolean; children: ReactNode }) {
+  const [width, setWidth] = useState(0);
+  const reducedMotion = useReducedMotion();
+  const position = useSharedValue(active < 0 ? 0 : rtl ? tabs.length - 1 - active : active);
+  const visible = useSharedValue(active < 0 ? 0 : 1);
+  useEffect(() => {
+    if (active >= 0) {
+      const index = rtl ? tabs.length - 1 - active : active;
+      position.value = reducedMotion ? index : withSpring(index, { damping: 21, stiffness: 215 });
+    }
+    visible.value = reducedMotion ? Number(active >= 0) : withTiming(Number(active >= 0), { duration: 140 });
+  }, [active, position, reducedMotion, rtl, visible]);
+  const slot = width / tabs.length;
+  const motion = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateX: (position.value + 0.5) * slot - 24 }] }));
+  return <View style={styles.track} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+    {width > 0 && <Animated.View pointerEvents="none" style={[styles.indicator, motion]} />}
+    <RowView style={styles.tabs}>{children}</RowView>
+  </View>;
 }
 
 export default function ShopTabs() {
@@ -79,7 +94,7 @@ export default function ShopTabs() {
     <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background, ...directionStyle(direction) } }}
       screenLayout={Platform.OS === 'web' ? ({ children }) => <WebTabScene>{children}</WebTabScene> : undefined} tabBar={({ emitter, navigateToTab, state }) =>
       <SafeAreaView edges={['bottom']} style={styles.bar}>
-        <RowView style={styles.tabs}>{tabs.map(tab => {
+        <TabTrack rtl={rtl} active={tabs.findIndex(tab => tab.name === state.routes[state.index]?.name)}>{tabs.map(tab => {
           const route = state.routes.find(entry => entry.name === tab.name);
           if (!route) return null;
           const active = state.routes[state.index]?.key === route.key;
@@ -95,15 +110,15 @@ export default function ShopTabs() {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!active && !event.defaultPrevented) navigateToTab(route.key);
           };
-          return <Pressable key={tab.name} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected: active }}
-            style={styles.tab} onPress={press}
+          return <Pressable key={tab.name} accessibilityRole="tab" accessibilityLabel={t(tab.label)} aria-selected={active}
+            style={({ pressed }) => [styles.tab, pressed && styles.pressed]} onPress={press}
             onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}>
             <TabLabel icon={active ? tab.selected : tab.icon} label={t(tab.label)} active={active} />
             {tab.name === 'cart' && session && !count.busy && count.data > 0 && <View style={styles.badge}>
               <Label style={styles.badgeText}>{count.data}</Label>
             </View>}
           </Pressable>;
-        })}</RowView>
+        })}</TabTrack>
       </SafeAreaView>}>
       {tabs.map(tab => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: t(tab.label) }} />)}
       <Tabs.Screen name="flash" options={{ href: null }} />
@@ -112,16 +127,19 @@ export default function ShopTabs() {
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1, backgroundColor: colors.white },
+  background: { flex: 1, backgroundColor: colors.background },
   scene: { flex: 1 },
   hiddenScene: { display: 'none' },
-  bar: { backgroundColor: colors.white, borderTopWidth: 1, borderColor: colors.border, boxShadow: '0px -4px 22px #2F201A0E' },
-  tabs: { gap: 0, minHeight: 63, paddingHorizontal: 7, paddingVertical: 4 },
+  bar: { backgroundColor: colors.background, paddingHorizontal: 13, paddingTop: 5, paddingBottom: 5 },
+  track: { ...directionStyle('ltr'), backgroundColor: colors.espresso, borderRadius: 26, boxShadow: '0px 4px 18px #30212E30' },
+  tabs: { gap: 0, minHeight: 60, paddingVertical: 4 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  tabLabel: { paddingTop: 3, paddingBottom: 3, gap: 1, alignItems: 'center', width: '100%' },
-  iconWrap: { width: 43, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  active: { backgroundColor: colors.paper },
-  label: { textAlign: 'center', fontSize: 10, lineHeight: 17, paddingHorizontal: 2 },
-  badge: { position: 'absolute', start: '60%', top: 3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold, paddingHorizontal: 3 },
-  badgeText: { color: colors.white, lineHeight: 16, fontSize: 9, textAlign: 'center' },
+  pressed: { opacity: 0.72 },
+  indicator: { position: 'absolute', left: 0, top: 7, width: 48, height: 29, borderRadius: 16, backgroundColor: colors.rose },
+  tabLabel: { paddingVertical: 2, gap: 2, alignItems: 'center', width: '100%' },
+  iconWrap: { height: 30, alignItems: 'center', justifyContent: 'center' },
+  label: { color: '#E5D3DC', textAlign: 'center', fontSize: 10, lineHeight: 16, paddingHorizontal: 2 },
+  selectedLabel: { color: colors.white },
+  badge: { position: 'absolute', start: '62%', top: 3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.champagne, paddingHorizontal: 3 },
+  badgeText: { color: colors.espresso, lineHeight: 16, fontSize: 9, textAlign: 'center' },
 });
