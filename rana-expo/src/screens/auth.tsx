@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ApiError, item, record, str } from '../lib/api';
 import { useAction } from '../lib/query';
 import { useRana } from '../lib/state';
-import { Button, Choice, Field, Heading, Label, Notice, RowView, TextButton, Top, colors, styles } from '../components/ui';
+import { Button, Choice, Field, Heading, IconButton, Label, Notice, RowView, TextButton, colors, styles } from '../components/ui';
 
 const validEmail = (text: string) => /^\S+@\S+\.\S+$/.test(text);
 let passwordRecovery: { email: string; code: string } | undefined;
@@ -13,12 +13,16 @@ let passwordRecovery: { email: string; code: string } | undefined;
 function AuthPage({ title, subtitle, children, back = false }: {
   title: string; subtitle?: string; children: ReactNode; back?: boolean;
 }) {
+  const { rtl, t } = useRana();
   const { height } = useWindowDimensions();
-  return <SafeAreaView style={styles.page}>
-    {back && <Top title="" />}
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.form, { paddingTop: back ? 24 : Math.min(height * 0.11, 100) }]}>
+  return <SafeAreaView style={[styles.page, { direction: rtl ? 'rtl' : 'ltr' }]}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.form, { paddingTop: back ? 24 : height * 0.12 }]}>
+      {back && <View style={{ marginBottom: height * 0.05 }}>
+        <IconButton name={rtl ? 'arrow-forward' : 'arrow-back'} label={t('back')}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/login')} />
+      </View>}
       <Heading title={title} subtitle={subtitle} logo />
-      <View style={auth.fields}>{children}</View>
+      <View style={[auth.fields, { paddingTop: height * (back ? 0.08 : 0.05) }]}>{children}</View>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -124,6 +128,7 @@ export function Verify() {
   const { email = '', reset } = useLocalSearchParams<{ email?: string; reset?: string }>();
   const { call, t } = useRana();
   const [code, setCode] = useState('');
+  const [codeFocused, focusCode] = useState(false);
   const [deadline, setDeadline] = useState(() => Date.now() + 10000);
   const [remaining, setRemaining] = useState(10);
   const [notice, setNotice] = useState('');
@@ -158,13 +163,24 @@ export function Verify() {
     setCode('');
     setNotice(t('code_sent'));
   });
-  return <AuthPage back title={t('verify account')} subtitle={t('code_sent')}>
-    <Label style={auth.email}>{email}</Label>
-    <Field label={t('verification_code')} value={code} onChangeText={value => setCode(value.replace(/\D/g, ''))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} style={auth.code} onSubmitEditing={submit} />
+  return <AuthPage back title={t('verify account')} subtitle={t('code_sent') + '\n\u2066' + email + '\u2069'}>
+    <View style={auth.code}>
+      <View pointerEvents="none" aria-hidden style={auth.codeBoxes}>
+        {Array.from({ length: 6 }, (_, index) => <View key={index}
+          style={[auth.digit, (index < code.length || (codeFocused && index === code.length)) && auth.digitEntered]}>
+          <Label style={auth.digitText}>{code[index]}</Label>
+        </View>)}
+      </View>
+      <TextInput accessibilityLabel={t('verification_code')} value={code} onChangeText={value => setCode(
+        value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15)).replace(/\D/g, '')
+      )} onFocus={() => focusCode(true)} onBlur={() => focusCode(false)} keyboardType="number-pad"
+        autoComplete="one-time-code" maxLength={6} style={auth.codeInput} caretHidden selectionColor="transparent" onSubmitEditing={submit} />
+    </View>
+    <TextButton title={t('resend_code') + (remaining ? ' (' + remaining + ')' : '')} disabled={remaining > 0 || action.busy} onPress={resend} />
     {!!notice && <Notice message={notice} />}
     {!!action.error && <Notice message={action.error} error />}
-    <Button title={t('verify')} onPress={submit} loading={action.busy} />
-    <TextButton title={t('resend_code') + (remaining ? ' (' + remaining + ')' : '')} disabled={remaining > 0 || action.busy} onPress={resend} />
+    <Button title={t('verify')} style={auth.verifyButton} onPress={submit} loading={action.busy} />
+    {reset && <TextButton title={t('Login')} onPress={() => router.replace('/login')} />}
   </AuthPage>;
 }
 
@@ -205,11 +221,16 @@ export function RequireAccount({ children }: { children: ReactNode }) {
 }
 
 const auth = StyleSheet.create({
-  form: { flexGrow: 1, paddingHorizontal: 30, paddingBottom: 30, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  fields: { paddingTop: 32, gap: 13 },
+  form: { flexGrow: 1, paddingHorizontal: 14, paddingBottom: 30, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  fields: { gap: 16 },
   separator: { marginVertical: 3 },
   bottom: { marginTop: 18, alignItems: 'center' },
-  email: { textAlign: 'center', color: colors.muted },
-  code: { textAlign: 'center', letterSpacing: 11, fontSize: 22 },
+  code: { direction: 'ltr', marginHorizontal: 12 },
+  codeBoxes: { direction: 'ltr', flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  digit: { flex: 1, maxWidth: 60, height: 60, borderWidth: 1, borderColor: colors.black, justifyContent: 'center', alignItems: 'center' },
+  digitEntered: { borderColor: colors.gold },
+  digitText: { fontSize: 18, textAlign: 'center', writingDirection: 'ltr' },
+  codeInput: { ...StyleSheet.absoluteFill, color: 'transparent', backgroundColor: 'transparent', padding: 0 },
+  verifyButton: { marginTop: 16 },
   requireAccount: { padding: 20, gap: 16 },
 });

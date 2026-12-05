@@ -12,7 +12,7 @@ import { useRana } from '../lib/state';
 
 export const colors = {
   gold: '#AE8249', black: '#101010', white: '#FFFFFF', background: '#F5F5F5',
-  border: '#E6E6E6', muted: '#545454', subtle: '#777777', red: '#BF3737', blueGray: '#BCC5CF',
+  border: '#E6E6E6', muted: '#545454', subtle: '#777777', red: '#FF5050', blueGray: '#BCC5CF',
 };
 
 export const art = {
@@ -42,6 +42,8 @@ export const art = {
   logout: require('../../assets/icons/logOut.svg'),
   newProducts: require('../../assets/icons/newProducts.svg'),
   notification: require('../../assets/icons/notification_icon.svg'),
+  notificationDrawer: require('../../assets/icons/notificatiionDrawer.svg'),
+  notificationHome: require('../../assets/icons/notifications.svg'),
   order: require('../../assets/icons/order_icon.svg'),
   profile: require('../../assets/icons/profile.svg'),
   search: require('../../assets/icons/search_icon.svg'),
@@ -52,14 +54,14 @@ export const art = {
 };
 
 export function Label({ style, weight = 'regular', ...props }: TextProps & { weight?: 'regular' | 'medium' | 'bold' }) {
-  const { rtl } = useRana();
-  const family = (rtl ? 'Cairo' : 'Montserrat') + { regular: 'Regular', medium: 'Medium', bold: 'Bold' }[weight];
+  const { rtl, language } = useRana();
+  const family = (language === 'en' ? 'Roboto' : 'Cairo') + { regular: 'Regular', medium: 'Medium', bold: 'Bold' }[weight];
   return <Text {...props} style={[styles.label, { fontFamily: family, textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />;
 }
 
 export function RowView({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { rtl } = useRana();
-  return <View style={[styles.row, rtl && styles.reverse, style]}>{children}</View>;
+  return <View style={[styles.row, { direction: rtl ? 'rtl' : 'ltr' }, style]}>{children}</View>;
 }
 
 export function Icon({ name, size = 22, color = colors.black }: {
@@ -104,14 +106,20 @@ export function TextButton({ title, onPress, disabled }: { title: string; onPres
 }
 
 export function Field({ label, secret, style, ...props }: TextInputProps & { label: string; secret?: boolean }) {
-  const { t, rtl } = useRana();
+  const { t, rtl, language } = useRana();
   const [visible, show] = useState(false);
+  const keyboard = props.keyboardType ?? 'default';
+  const leftToRight = secret || ['email-address', 'phone-pad', 'number-pad', 'decimal-pad', 'url'].includes(keyboard);
+  const direction = rtl && !leftToRight ? 'rtl' : 'ltr';
   return <View style={styles.field}>
     <Label weight="medium">{label}</Label>
     <RowView style={styles.inputBox}>
       <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.subtle}
         secureTextEntry={secret && !visible} autoCapitalize={props.autoCapitalize ?? 'none'}
-        style={[styles.input, { fontFamily: rtl ? 'CairoRegular' : 'MontserratRegular', textAlign: rtl ? 'right' : 'left' }, props.multiline && styles.multiline, style]} />
+        style={[styles.input, {
+          fontFamily: language === 'en' ? 'RobotoRegular' : 'CairoRegular',
+          direction, writingDirection: direction, textAlign: rtl ? 'right' : 'left',
+        }, props.multiline && styles.multiline, style]} />
       {secret && <IconButton name={visible ? 'eye-outline' : 'eye-off-outline'} label={t(visible ? 'hide_password' : 'show_password')} onPress={() => show(!visible)} />}
     </RowView>
   </View>;
@@ -191,7 +199,7 @@ export function MenuItem({ title, detail, icon, onPress }: {
 }
 
 export function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: active }} onPress={onPress}>
+  return <Pressable accessibilityRole="radio" accessibilityLabel={label} aria-checked={active} onPress={onPress}>
     <RowView style={[styles.choice, active && styles.choiceActive]}>
       <Icon color={active ? colors.gold : colors.subtle} name={active ? 'radio-button-on' : 'radio-button-off'} size={20} />
       <Label style={styles.flex}>{label}</Label>
@@ -212,7 +220,6 @@ export const styles = StyleSheet.create({
   label: { fontSize: 14, color: colors.black, lineHeight: 22 },
   muted: { color: colors.muted, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  reverse: { flexDirection: 'row-reverse' },
   iconButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 48, backgroundColor: colors.gold, borderRadius: 8, borderWidth: 1, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', padding: 8 },
   outline: { backgroundColor: colors.white, borderColor: colors.blueGray },
@@ -226,8 +233,8 @@ export const styles = StyleSheet.create({
   multiline: { minHeight: 105, textAlignVertical: 'top' },
   heading: { alignItems: 'center', gap: 7, paddingVertical: 7 },
   headingLogo: { width: 70, height: 70 },
-  title: { fontSize: 25, lineHeight: 39, textAlign: 'center' },
-  subtitle: { color: colors.muted, fontSize: 14, textAlign: 'center' },
+  title: { fontSize: 28, lineHeight: 38, textAlign: 'center' },
+  subtitle: { fontSize: 13, lineHeight: 22, textAlign: 'center' },
   top: { height: 56, paddingHorizontal: 7, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 17 },
   topSide: { minWidth: 42, alignItems: 'center' },

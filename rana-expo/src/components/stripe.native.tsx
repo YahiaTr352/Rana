@@ -17,7 +17,7 @@ export default function Stripe() {
     try {
       const destination = new URL(target);
       if (destination.origin !== new URL(apiUrl).origin) return;
-      if (!['/api/stripe-payment-success', '/api/stripe-payment-fail'].includes(destination.pathname)) return;
+      if (!['/api/stripe-payment-success', '/api/stripe-payment-fail', '/api/v2/stripe/cancel'].includes(destination.pathname)) return;
       finished.current = true;
       changed();
       router.replace({ pathname: '/payment-done', params: { result: destination.pathname.endsWith('success') ? 'success' : 'cancel' } });

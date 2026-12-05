@@ -1,8 +1,13 @@
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { Children, type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { art, Button, Choice, colors, Field, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import type { DrawerNavigationProp } from 'expo-router/drawer';
+import type { ParamListBase } from 'expo-router/react-navigation';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ProductGallery } from '../components/product-gallery';
+import { useShopFeedback } from '../components/shop-feedback';
+import { art, Button, Choice, colors, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
 import { htmlText, item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -51,7 +56,18 @@ function ProductGrid({ products }: { products: Row[] }) {
 
 function Horizontal({ children }: { children: React.ReactNode }) {
   const { rtl } = useRana();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[catalog.horizontal, rtl && { flexDirection: 'row-reverse' }]}>{children}</ScrollView>;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const initialDirection = useRef<boolean | undefined>(undefined);
+  return <ScrollView key={String(rtl)} ref={scroll} horizontal showsHorizontalScrollIndicator={false}
+    style={catalog.leftToRight}
+    onContentSizeChange={width => {
+      if (width <= 0 || initialDirection.current === rtl) return;
+      initialDirection.current = rtl;
+      if (rtl) scroll.current?.scrollToEnd({ animated: false });
+    }}
+    contentContainerStyle={[catalog.horizontal, catalog.leftToRight, rtl && catalog.horizontalEnd]}>
+    {rtl ? Children.toArray(children).reverse() : children}
+  </ScrollView>;
 }
 
 function CategoryTile({ entry, small = false, onPress }: { entry: Row; small?: boolean; onPress?: () => void }) {
@@ -72,40 +88,53 @@ function Carousel({ images }: { images: Row[] }) {
   const [active, setActive] = useState(0);
   const slider = useRef<ComponentRef<typeof ScrollView>>(null);
   const activeIndex = useRef(0);
-  const { t } = useRana();
+  const { rtl, t } = useRana();
+  const offsetFor = useCallback((index: number) => (rtl ? images.length - 1 - index : index) * width, [images.length, rtl, width]);
+  const initialized = useRef(false);
   useEffect(() => {
     if (images.length < 2) return;
     const timer = setInterval(() => {
       const next = (activeIndex.current + 1) % images.length;
-      slider.current?.scrollTo({ x: next * width, animated: true });
+      slider.current?.scrollTo({ x: offsetFor(next), animated: rtl ? next !== 0 : true });
     }, 3500);
     return () => clearInterval(timer);
-  }, [images.length, width]);
+  }, [images.length, offsetFor, rtl]);
   if (!images.length) return null;
   return <View style={catalog.carousel}>
     <ScrollView ref={slider} horizontal pagingEnabled snapToInterval={width} showsHorizontalScrollIndicator={false} scrollEventThrottle={80}
+      style={catalog.leftToRight} contentContainerStyle={catalog.leftToRight}
+      onContentSizeChange={contentWidth => {
+        if (initialized.current || contentWidth < width) return;
+        initialized.current = true;
+        slider.current?.scrollTo({ x: offsetFor(0), animated: false });
+      }}
       onScroll={event => {
-        const index = Math.round(event.nativeEvent.contentOffset.x / width);
+        if (!initialized.current) return;
+        const position = Math.max(0, Math.min(images.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
+        const index = rtl ? images.length - 1 - position : position;
         activeIndex.current = index;
         setActive(index);
       }}>
-      {images.map((entry, index) => {
+      {(rtl ? [...images].reverse() : images).map((entry, position) => {
+        const index = rtl ? images.length - 1 - position : position;
         const link = str(entry.link ?? entry.url);
         return <Pressable key={index} disabled={!link.includes('/product/')} accessibilityLabel={t('promotion') + ' ' + (index + 1)}
           onPress={() => router.push({ pathname: '/product/[id]', params: { id: link.split('/product/')[1].split(/[?#/]/)[0] } })}>
-          <Photo value={entry.photo} fallback={art.banner} style={{ width, height: Math.max(122, width * 0.34), borderRadius: 12 }} catalogMedia />
+          <Photo value={entry.photo} fallback={art.banner} style={{ width, height: 122 }} catalogMedia />
         </Pressable>;
       })}
     </ScrollView>
-    {images.length > 1 && <View style={catalog.dots}>{images.map((_, index) =>
-      <View key={index} style={[catalog.dot, index === active && { backgroundColor: colors.gold }]} />)}</View>}
+    {images.length > 1 && <RowView style={catalog.dots}>{images.map((_, index) =>
+      <View key={index} style={[catalog.dot, index === active && catalog.activeDot]} />)}</RowView>}
   </View>;
 }
 
 export function Home() {
-  const { call, t } = useRana();
+  const { call, t, language, session } = useRana();
+  const show = useShopFeedback();
+  const navigation = useNavigation<DrawerNavigationProp<ParamListBase>>('/(shop)');
   const load = useCallback(async (signal: AbortSignal) => {
-    const paths = ['sliders', 'categories', ...sections.map(section => section.path)];
+    const paths = ['sliders', 'categories/home', ...sections.map(section => section.path)];
     const responses = await Promise.allSettled(paths.map(path => call(path, { signal })));
     if (responses.every(response => response.status === 'rejected')) {
       const first = responses[0];
@@ -118,13 +147,18 @@ export function Home() {
   return <View style={styles.page}>
     <RowView style={catalog.header}>
       <Image source={art.logo} style={{ width: 55, height: 55 }} contentFit="contain" />
-      <Label style={styles.flex} weight="bold">{t('welcome')}</Label>
-      <IconButton name="grid-outline" label={t('menu')} onPress={() => router.push('/menu')} />
-      <IconButton name="notifications-outline" label={t('notifications')} onPress={() => router.push('/notifications')} />
+      <Label style={[styles.flex, catalog.welcome]} weight="medium">{t('welcome')}</Label>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('menu')} onPress={() => navigation.openDrawer()} style={catalog.headerButton}>
+        <Image source={art.category} style={catalog.headerIcon} contentFit="contain" />
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('notifications')} style={catalog.headerButton}
+        onPress={() => session ? router.push('/notifications') : show(t('login_required'))}>
+        <Image source={art.notificationHome} style={catalog.headerIcon} contentFit="contain" />
+      </Pressable>
     </RowView>
     <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
       <Result {...query}>
-        <Carousel images={sliderData ? sliders(sliderData) : []} />
+        <Carousel key={language} images={sliderData ? sliders(sliderData) : []} />
         <Section title={t('categories')} action={() => router.push('/categories')}>
           {categories ? <Horizontal>{rows(categories).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
             onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal> :
@@ -282,7 +316,7 @@ export function FlashDeals() {
   </ScrollView></View>;
 }
 
-function ProductContent({ product }: { product: Row }) {
+function ProductContent({ product, refreshing, reload }: { product: Row; refreshing: boolean; reload: () => void }) {
   const { call, t, session, changed, currencyText } = useRana();
   const id = productKey(product);
   const photos = rows(product.photos);
@@ -291,6 +325,7 @@ function ProductContent({ product }: { product: Row }) {
   const [selected, setSelected] = useState(options.map(option => str(Array.isArray(option.options) ? option.options[0] : '')));
   const [selectedColor, setColor] = useState(str(productColors[0]?.name));
   const [activePhoto, setPhoto] = useState<number>();
+  const [galleryIndex, openGallery] = useState<number>();
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState('');
   const action = useAction();
@@ -315,6 +350,8 @@ function ProductContent({ product }: { product: Row }) {
   const available = !Number.isFinite(amount) || amount > 0;
   const photo = photos[activePhoto ?? -1]?.path ?? photos.find(photo => variant && photo.variant === variant)?.path ??
     photos.find(photo => selectedColor && str(photo.variant).startsWith(selectedColor))?.path ?? photos[0]?.path ?? product.thumbnail_image;
+  const photoPaths = [...new Set([...photos.map(entry => str(entry.path)), str(photo)].filter(Boolean))];
+  const rating = Number(query.data.rating.rating ?? product.rating) || 0;
   const add = (buy = false) => {
     if (!session) { router.push('/login'); return; }
     void action.run(async () => {
@@ -345,57 +382,80 @@ function ProductContent({ product }: { product: Row }) {
     else await Share.share({ message: str(product.name) + '\n' + url });
   };
   return <>
-    <Photo value={photo} style={catalog.hero} catalogMedia />
-    {photos.length > 1 && <Horizontal>{photos.map((picture, index) => <Pressable key={index} accessibilityRole="button" accessibilityLabel={t('product') + ' ' + (index + 1)} onPress={() => setPhoto(index)}>
-      <Photo value={picture.path} style={catalog.thumb} catalogMedia />
-    </Pressable>)}</Horizontal>}
-    <RowView>
-      <Label weight="bold" style={[styles.flex, catalog.screenTitle]}>{str(product.name)}</Label>
-      <IconButton name={wishlisted ? 'heart' : 'heart-outline'} color={colors.gold} label={t('favorite')} onPress={toggleWish} />
-      <IconButton name="share-social-outline" label={t('share')} onPress={() => { void share().catch(() => undefined); }} />
-    </RowView>
-    <RowView>
-      <Label weight="bold" style={catalog.price}>{price}</Label>
-      {product.has_discount === true && <Label style={catalog.slash}>{currencyText(product.stroked_price, true)}</Label>}
-    </RowView>
-    <TextButton title={'★ ' + str(query.data.rating.rating ?? product.rating, '0') + ' (' + str(product.rating_count, '0') + ') ' + t('reviews')}
-      onPress={() => router.push({ pathname: '/reviews/[id]', params: { id } })} />
-    {!!productColors.length && <Section title={t('color')}><Horizontal>
-      {productColors.map(color => <Choice key={str(color.name)} active={selectedColor === color.name} label={str(color.name)} onPress={() => { setColor(str(color.name)); setPhoto(undefined); setQuantity(1); }} />)}
-    </Horizontal></Section>}
-    {options.map((option, index) => <Section key={str(option.name, String(index))} title={str(option.title)}>
-      <Horizontal>{(Array.isArray(option.options) ? option.options : []).map(value => <Choice key={str(value)} active={selected[index] === str(value)} label={str(value)} onPress={() => {
-        setSelected(previous => previous.map((current, i) => i === index ? str(value) : current)); setPhoto(undefined); setQuantity(1);
-      }} />)}</Horizontal>
-    </Section>)}
-    <RowView><Label style={styles.flex}>{t(available ? 'quantity' : 'sold_out')}</Label>
-      <IconButton name="remove-circle-outline" label={t('less')} onPress={() => setQuantity(Math.max(1, quantity - 1))} />
-      <Label weight="bold">{quantity}</Label>
-      <IconButton name="add-circle-outline" label={t('more')} onPress={() => {
-        if (available && (!Number.isFinite(amount) || quantity < amount)) setQuantity(quantity + 1);
-      }} />
-    </RowView>
+    <Top title={str(product.name, t('product'))} right={<IconButton name="share-social-outline" label={t('share')}
+      onPress={() => { void share().catch(() => undefined); }} />} />
+    <ScrollView contentContainerStyle={catalog.productScroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('open_image_gallery')} disabled={!photoPaths.length}
+        onPress={() => openGallery(Math.max(0, photoPaths.indexOf(str(photo))))}>
+        <Photo value={photo} style={catalog.hero} catalogMedia />
+      </Pressable>
+      {galleryIndex !== undefined && <ProductGallery photos={photoPaths} initialIndex={galleryIndex} onClose={() => openGallery(undefined)} />}
+      <View style={styles.body}>
+        {!!photos.length && <Horizontal>{photos.map((picture, index) => {
+          const active = picture.path === photo;
+          return <Pressable key={index} accessibilityRole="button" accessibilityState={{ selected: active }}
+            accessibilityLabel={t('product') + ' ' + (index + 1)} onPress={() => setPhoto(index)}
+            style={[catalog.thumbFrame, active && catalog.thumbActive]}>
+            <Photo value={picture.path} style={catalog.thumb} catalogMedia />
+          </Pressable>;
+        })}</Horizontal>}
+        <Label weight="medium" style={catalog.screenTitle}>{str(product.name)}</Label>
+        <RowView>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('reviews')} style={styles.flex}
+            onPress={() => router.push({ pathname: '/reviews/[id]', params: { id } })}>
+            <RowView style={catalog.rating}>
+              {[1, 2, 3, 4, 5].map(star => <Icon key={star} size={22} name={rating >= star - 0.5 && rating < star ? 'star-half' : 'star'}
+                color={rating >= star - 0.5 ? '#FFC107' : colors.border} />)}
+              <Label style={styles.muted}>{'(' + str(product.rating_count, '0') + ')'}</Label>
+            </RowView>
+          </Pressable>
+          <IconButton name={wishlisted ? 'heart' : 'heart-outline'} color="#E8421C" label={t('favorite')} onPress={toggleWish} />
+        </RowView>
+        <RowView>
+          <Label weight="bold" style={catalog.price}>{price}</Label>
+          {product.has_discount === true && <Label style={catalog.slash}>{currencyText(product.stroked_price, true)}</Label>}
+        </RowView>
+        {!!productColors.length && <Section title={t('color')}><Horizontal>
+          {productColors.map(color => <Choice key={str(color.name)} active={selectedColor === color.name} label={str(color.name)} onPress={() => { setColor(str(color.name)); setPhoto(undefined); setQuantity(1); }} />)}
+        </Horizontal></Section>}
+        {options.map((option, index) => <Section key={str(option.name, String(index))} title={str(option.title)}>
+          <Horizontal>{(Array.isArray(option.options) ? option.options : []).map(value => <Choice key={str(value)} active={selected[index] === str(value)} label={str(value)} onPress={() => {
+            setSelected(previous => previous.map((current, i) => i === index ? str(value) : current)); setPhoto(undefined); setQuantity(1);
+          }} />)}</Horizontal>
+        </Section>)}
+        <RowView><Label style={styles.flex}>{t(available ? 'quantity' : 'sold_out')}</Label>
+          <IconButton name="remove-circle-outline" label={t('less')} onPress={() => setQuantity(Math.max(1, quantity - 1))} />
+          <Label weight="bold">{quantity}</Label>
+          <IconButton name="add-circle-outline" label={t('more')} onPress={() => {
+            if (available && (!Number.isFinite(amount) || quantity < amount)) setQuantity(quantity + 1);
+          }} />
+        </RowView>
+        <Section title={t('description')}><Label>{htmlText(product.description)}</Label></Section>
+        {!!query.data.related.length && <Section title={t('related_products')} action={() => router.push({ pathname: '/products', params: { related: id, title: t('related_products') } })}>
+          <Horizontal>{query.data.related.map(entry => <ProductCard key={productKey(entry)} product={entry} narrow />)}</Horizontal>
+        </Section>}
+      </View>
+    </ScrollView>
     {!!notice && <Notice message={notice} />}
     {!!action.error && <Notice message={action.error} error />}
-    <RowView><Button style={styles.flex} title={t('add_to_cart')} loading={action.busy} disabled={!available} onPress={() => add()} />
-      <Button style={styles.flex} title={t('buy_now')} outline disabled={!available || action.busy} onPress={() => add(true)} /></RowView>
-    <Section title={t('description')}><Label>{htmlText(product.description)}</Label></Section>
-    {!!query.data.related.length && <Section title={t('related_products')} action={() => router.push({ pathname: '/products', params: { related: id, title: t('related_products') } })}>
-      <Horizontal>{query.data.related.map(entry => <ProductCard key={productKey(entry)} product={entry} narrow />)}</Horizontal>
-    </Section>}
+    <RowView style={catalog.productActions}>
+      <Button style={styles.flex} title={t('add_to_cart')} outline loading={action.busy} disabled={!available} onPress={() => add()} />
+      <Button style={styles.flex} title={t('buy_now')} disabled={!available || action.busy} onPress={() => add(true)} />
+    </RowView>
   </>;
 }
 
 export function Product() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { call, t } = useRana();
+  const { call, t, rtl } = useRana();
   const load = useCallback(async (signal: AbortSignal) => item(await call('products/' + key(id), { signal })), [call, id]);
   const query = useQuery(load, {});
-  return <Page title={str(query.data.name, t('product'))} refreshing={query.busy} reload={query.reload}>
+  return <SafeAreaView style={[styles.page, { direction: rtl ? 'rtl' : 'ltr' }]}>
+    {(query.busy || !!query.error || !query.data.id) && <Top title={t('product')} />}
     <Result {...query} empty={!query.data.id ? t('no_products') : undefined}>
-      <ProductContent key={productKey(query.data)} product={query.data} />
+      <ProductContent key={productKey(query.data)} product={query.data} refreshing={query.busy} reload={query.reload} />
     </Result>
-  </Page>;
+  </SafeAreaView>;
 }
 
 export function Reviews() {
@@ -434,11 +494,17 @@ export function Reviews() {
 }
 
 const catalog = StyleSheet.create({
-  header: { paddingHorizontal: 15, marginTop: 10, marginBottom: 9 },
+  header: { paddingHorizontal: 15, marginTop: 20, marginBottom: 20 },
+  welcome: { fontSize: 20, lineHeight: 28 },
+  headerButton: { width: 32, height: 42, justifyContent: 'center', alignItems: 'center' },
+  headerIcon: { width: 24, height: 24 },
   carousel: { gap: 7 },
   dots: { flexDirection: 'row', gap: 5, alignSelf: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
+  activeDot: { width: 13, backgroundColor: colors.gold },
   horizontal: { gap: 10, paddingVertical: 3 },
+  horizontalEnd: { flexGrow: 1, justifyContent: 'flex-end' },
+  leftToRight: { direction: 'ltr' },
   grid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 },
   product: { width: '48%', backgroundColor: colors.white, overflow: 'hidden' },
   narrow: { width: 115, height: 165, overflow: 'hidden' },
@@ -447,7 +513,7 @@ const catalog = StyleSheet.create({
   narrowLabel: { textAlign: 'center', color: colors.white, fontSize: 11 },
   productImage: { width: '100%', aspectRatio: 0.82, backgroundColor: colors.background },
   productText: { gap: 2, padding: 8 },
-  discount: { position: 'absolute', top: 8, left: 8, backgroundColor: colors.gold, paddingHorizontal: 5, borderRadius: 4 },
+  discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.gold, paddingHorizontal: 5, borderRadius: 4 },
   slash: { textDecorationLine: 'line-through', color: colors.subtle },
   circleTile: { width: 90, gap: 6, alignItems: 'center' },
   circle: { width: 66, height: 66, borderRadius: 5, backgroundColor: colors.background },
@@ -456,8 +522,13 @@ const catalog = StyleSheet.create({
   tile: { width: '48%', gap: 7, alignItems: 'center', borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 10 },
   tileImage: { width: '100%', height: 96, borderRadius: 6 },
   banner: { width: '100%', height: 142, borderRadius: 12 },
-  hero: { width: '100%', aspectRatio: 1, backgroundColor: colors.background, borderRadius: 12 },
-  thumb: { width: 55, height: 55, borderRadius: 7 },
+  hero: { width: '100%', aspectRatio: 0.92, backgroundColor: colors.background },
+  productScroll: { paddingBottom: 8 },
+  thumbFrame: { borderWidth: 2, borderColor: 'transparent' },
+  thumbActive: { borderColor: colors.gold },
+  thumb: { width: 50, height: 70 },
+  rating: { gap: 4 },
+  productActions: { paddingHorizontal: 20, minHeight: 80, backgroundColor: colors.white, boxShadow: '0px -2px 6px #00000015' },
   price: { fontSize: 19, color: colors.gold },
   screenTitle: { fontSize: 19, lineHeight: 28 },
   overlay: { flex: 1, backgroundColor: '#0006', justifyContent: 'flex-end' },

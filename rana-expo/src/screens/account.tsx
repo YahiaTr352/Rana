@@ -1,8 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { art, Button, Choice, colors, Field, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton } from '../components/ui';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { art, Button, Choice, colors, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
+import { ShopFeedback, useShopFeedback } from '../components/shop-feedback';
 import { backendUrl, htmlText, item, key, type Language, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -24,28 +27,137 @@ const accountLinks = [
   { label: 'coupons', icon: art.coupon, route: '/coupons' },
 ] as const;
 
-export function Menu() {
-  const { t, session } = useRana();
-  const entries = [
-    { label: 'Home', icon: art.home, route: '/home' },
-    { label: 'categories', icon: art.category, route: '/categories' },
-    { label: 'products', icon: art.newProducts, route: '/products' },
-    { label: 'brands', icon: art.brands, route: '/brands' },
-    { label: 'stars', icon: art.star, route: '/stars' },
-    { label: 'coupons', icon: art.coupon, route: '/coupons' },
-    ...settings,
-  ] as const;
-  return <Page title={t('menu')}>
-    <RowView style={styles.panel}>
-      <Photo value={session?.user.avatar_original} fallback={art.logo} style={account.avatar} fit="contain" />
-      <Label weight="bold">{str(session?.user.name, t('welcome'))}</Label>
-    </RowView>
-    {entries.map(entry => <MenuItem key={entry.label} title={t(entry.label)} icon={entry.icon} onPress={() => {
-      if (entry.route === '/home') router.navigate('/home');
-      else router.push(entry.route);
-    }} />)}
-  </Page>;
+const drawerLanguages: [Language, string][] = [['de', 'Deutsch'], ['ar', 'العربية'], ['en', 'English']];
+
+export function ShopMenu({ close, home, standalone = false }: { close: () => void; home: () => void; standalone?: boolean }) {
+  const { t, rtl, session, language, setLanguage, setSession, currency, currencies, setCurrency, call } = useRana();
+  const show = useShopFeedback();
+  const [dialog, setDialog] = useState<'language' | 'currency' | 'logout'>();
+  const action = useAction();
+  const direction = rtl ? 'rtl' : 'ltr';
+  const loadCurrencies = useCallback(async (signal: AbortSignal) =>
+    dialog === 'currency' && !currencies.length ? rows(await call('currencies', { signal })) : currencies, [call, currencies, dialog]);
+  const currencyQuery = useQuery(loadCurrencies, currencies);
+
+  const open = (route: '/products' | '/brands' | '/notifications' | '/coupons' | '/support' | '/faq', accountOnly = false) => {
+    if (accountOnly && !session) {
+      show(t('login_required'));
+      return;
+    }
+    close();
+    router.push(route);
+  };
+  const preference = (kind: 'language' | 'currency') => {
+    close();
+    setDialog(kind);
+  };
+  const choose = (save: Promise<void>) => {
+    setDialog(undefined);
+    void save.then(home);
+  };
+  const logout = () => {
+    if (session) {
+      setDialog('logout');
+    } else {
+      close();
+      router.replace('/login');
+    }
+  };
+  const confirmLogout = () => void action.run(async () => {
+    await call('auth/logout');
+    await setSession(null);
+    setDialog(undefined);
+    close();
+    router.replace('/login');
+  });
+  const menuRow = (label: string, icon: number, onPress: () => void) =>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <RowView style={drawer.item}>
+        <Image source={icon} style={drawer.icon} contentFit="contain" tintColor="#BBBBBB" />
+        <Label style={drawer.title}>{label}</Label>
+      </RowView>
+    </Pressable>;
+  const option = (label: string, active: boolean, onPress: () => void) =>
+    <Pressable accessibilityRole="radio" aria-checked={active} key={label} onPress={onPress}>
+      <RowView style={drawer.option}>
+        {active && <Icon name="checkmark" size={15} color={colors.gold} />}
+        <Label style={[drawer.optionText, active && { color: colors.gold }]}>{label}</Label>
+      </RowView>
+    </Pressable>;
+  return <SafeAreaView style={[styles.page, { direction }]}>
+    {standalone && <Top title={t('menu')} />}
+    <ScrollView keyboardShouldPersistTaps="handled">
+      <RowView style={drawer.header}>
+        <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={drawer.avatar} />
+        <View style={styles.flex}>
+          <Label style={drawer.title} numberOfLines={1}>{str(session?.user.name, t('guest_user'))}</Label>
+          {!!session && <Label style={styles.muted} numberOfLines={1}>{str(session.user.email)}</Label>}
+        </View>
+      </RowView>
+      <View style={drawer.separator} />
+      {menuRow(t('Home'), art.home, home)}
+      {menuRow(t('all_products'), art.newProducts, () => open('/products'))}
+      {menuRow(t('brands'), art.brands, () => open('/brands'))}
+      {menuRow(t('notifications'), art.notificationDrawer, () => open('/notifications', true))}
+      {menuRow(t('language'), art.setting, () => preference('language'))}
+      {menuRow(t('currency'), art.currency, () => preference('currency'))}
+      {menuRow(t('coupons'), art.coupon, () => open('/coupons', true))}
+      {menuRow(t('support'), art.support, () => open('/support', true))}
+      {menuRow(t('faq'), art.faq, () => open('/faq', true))}
+      <View style={drawer.separator} />
+      {menuRow(t(session ? 'Logout' : 'Login'), art.logout, logout)}
+    </ScrollView>
+    <Modal transparent visible={!!dialog} animationType="fade" onRequestClose={() => setDialog(undefined)}>
+      <View style={[drawer.overlay, { direction }]}>
+        <View accessibilityViewIsModal style={drawer.dialog}>
+          <View style={drawer.close}><IconButton name="close" label={t('close')} onPress={() => setDialog(undefined)} /></View>
+          <Label style={drawer.dialogTitle} weight="bold">{t('drawer_' + dialog)}</Label>
+          <Label style={drawer.description}>{t('drawer_' + dialog + '_description')}</Label>
+          {dialog === 'language' && drawerLanguages.map(([code, label]) =>
+            option(label, language === code, () => choose(setLanguage(code))))}
+          {dialog === 'currency' && <ScrollView style={drawer.options} keyboardShouldPersistTaps="handled">
+            <Result {...currencyQuery} empty={!currencies.length && !currencyQuery.data.length ? t('empty_list') : undefined}>
+              {(currencies.length ? currencies : currencyQuery.data).map(entry => {
+                const code = str(entry.code);
+                return option(str(entry.symbol, code) + ' (' + str(entry.name) + ')', currency.code === code, () => choose(setCurrency(code)));
+              })}
+            </Result>
+          </ScrollView>}
+          {dialog === 'logout' && <>
+            {!!action.error && <Notice message={action.error} error />}
+            <RowView>
+              <Button title={t('cancel')} outline style={styles.flex} onPress={() => setDialog(undefined)} />
+              <Button title={t('confirm')} loading={action.busy} style={styles.flex} onPress={confirmLogout} />
+            </RowView>
+          </>}
+        </View>
+      </View>
+    </Modal>
+  </SafeAreaView>;
 }
+
+export function Menu() {
+  return <ShopFeedback>
+    <ShopMenu standalone home={() => router.replace('/home')} close={() => undefined} />
+  </ShopFeedback>;
+}
+
+const drawer = StyleSheet.create({
+  header: { paddingHorizontal: 15, paddingVertical: 20, gap: 6 },
+  avatar: { height: 60, width: 60, borderRadius: 30 },
+  title: { fontSize: 17, lineHeight: 22 },
+  icon: { width: 20, height: 20 },
+  item: { minHeight: 50, paddingHorizontal: 16, gap: 16 },
+  separator: { height: 20, backgroundColor: '#E8E8E8', marginVertical: 10 },
+  overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#00000045', padding: 40 },
+  dialog: { width: '100%', maxWidth: 350, paddingHorizontal: 12, paddingBottom: 20, gap: 8, backgroundColor: colors.white, borderRadius: 10 },
+  close: { alignSelf: 'flex-end' },
+  dialogTitle: { fontSize: 22, lineHeight: 30, textAlign: 'center' },
+  description: { fontSize: 17, color: colors.muted, textAlign: 'center', marginBottom: 4 },
+  options: { maxHeight: 260 },
+  option: { minHeight: 36, paddingHorizontal: 10 },
+  optionText: { fontSize: 15 },
+});
 
 export function Profile() {
   const { t, session, setSession, call, revision } = useRana();

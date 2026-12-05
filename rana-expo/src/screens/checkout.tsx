@@ -139,7 +139,9 @@ function ShipmentContent() {
   const action = useAction();
   const load = useCallback(async (signal: AbortSignal) => rows(await call('user/shipping/address', { signal })), [call]);
   const query = useQuery(load, [], revision);
-  const active = selected || str(query.data.find(address => Number(address.set_default) === 1)?.id ?? query.data[0]?.id);
+  const active = query.data.some(address => str(address.id) === selected)
+    ? selected
+    : str(query.data.find(address => Number(address.set_default) === 1)?.id);
   const submit = () => void action.run(async () => {
     if (!active) throw Error('choose_address');
     const response = await call('store-shipping-info', { body: { address_id: Number(active) } });
@@ -170,15 +172,21 @@ function ShippingMethodContent() {
   const action = useAction();
   const load = useCallback(async (signal: AbortSignal) => rows(await call('get-shipping-types', { signal })), [call]);
   const query = useQuery(load, []);
-  const active = selected || str(query.data[0]?.value);
+  const active = query.data.some(method => str(method.value) === selected) ? selected : '';
+  const prices: Record<string, string | undefined> = { dhl, dhl_express: express };
   const submit = () => void action.run(async () => {
+    if (!active) return;
     await call('store-delivery-info', { body: { shipping_type: active } });
-    router.replace('/summary');
+    router.push('/summary');
   });
   return <Page title={t('shipping_information')}>
     <Result {...query} empty={!query.data.length ? t('no_shipping') : undefined}>
-      {query.data.map(method => <Choice key={str(method.value)} label={str(method.name) + '  ' + currencyText(method.value === 'dhl' ? dhl : express)}
-        active={active === str(method.value)} onPress={() => select(str(method.value))} />)}
+      {query.data.map(method => {
+        const value = str(method.value);
+        const price = currencyText(prices[value]);
+        return <Choice key={value} label={[str(method.name), price].filter(Boolean).join('  ')}
+          active={active === value} onPress={() => select(value)} />;
+      })}
       {!!action.error && <Notice message={action.error} error />}
       <Button title={t('next')} disabled={!active} loading={action.busy} onPress={submit} />
     </Result>
