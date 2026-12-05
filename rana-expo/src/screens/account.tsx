@@ -39,7 +39,7 @@ export function ShopMenu({ close, home, hidden = false, standalone = false }: {
   const show = useShopFeedback();
   const [dialog, setDialog] = useState<AccountDialogKind>();
 
-  const open = (route: '/products' | '/brands' | '/notifications' | '/coupons' | '/support' | '/faq', accountOnly = false) => {
+  const open = (route: '/products' | '/brands' | '/notifications' | '/coupons' | '/support' | '/faq' | '/app-updates', accountOnly = false) => {
     if (accountOnly && !session) {
       show(t('login_required'));
       return;
@@ -83,6 +83,7 @@ export function ShopMenu({ close, home, hidden = false, standalone = false }: {
       {menuRow(t('notifications'), art.notificationDrawer, () => open('/notifications', true))}
       {menuRow(t('language'), art.setting, () => preference('language'))}
       {menuRow(t('currency'), art.currency, () => preference('currency'))}
+      {menuRow(t('app_updates'), art.setting, () => open('/app-updates'))}
       {menuRow(t('all_coupons'), art.coupon, () => open('/coupons', true))}
       {menuRow(t('support'), art.support, () => open('/support', true))}
       {menuRow(t('common_question'), art.faq, () => open('/faq', true))}
@@ -214,6 +215,7 @@ export function Profile() {
         <Display style={account.groupTitle}>{t('settings')}</Display>
         <MenuItem title={t('language')} icon={art.setting} onPress={() => setDialog('language')} />
         <MenuItem title={t('currency')} icon={art.currency} onPress={() => setDialog('currency')} />
+        <MenuItem title={t('app_updates')} icon={art.setting} onPress={() => router.push('/app-updates')} />
         <MenuItem title={t('Logout')} icon={art.logout} onPress={() => setDialog('logout')} />
         <MenuItem title={t('delete_account')} icon={art.delete} onPress={() => router.push('/delete-account')} />
       </View>
@@ -229,6 +231,7 @@ export function Settings() {
   const { t, session } = useRana();
   return <Page title={t('settings')}>
     {settings.map(entry => <MenuItem key={entry.label} title={t(entry.label)} icon={entry.icon} onPress={() => router.push(entry.route)} />)}
+    <MenuItem title={t('app_updates')} icon={art.setting} onPress={() => router.push('/app-updates')} />
     <MenuItem title={t('terms')} onPress={() => router.push({ pathname: '/policy/[type]', params: { type: 'terms' } })} />
     <MenuItem title={t('privacy')} onPress={() => router.push({ pathname: '/policy/[type]', params: { type: 'privacy' } })} />
     {session && <MenuItem title={t('delete_account')} onPress={() => router.push('/delete-account')} />}
