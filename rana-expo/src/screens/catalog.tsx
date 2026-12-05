@@ -7,7 +7,7 @@ import type { ParamListBase } from 'expo-router/react-navigation';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductGallery } from '../components/product-gallery';
 import { useShopFeedback } from '../components/shop-feedback';
-import { art, Button, Choice, colors, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
+import { art, Button, Choice, colors, directionStyle, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton, Top } from '../components/ui';
 import { htmlText, item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -450,7 +450,7 @@ export function Product() {
   const { call, t, rtl } = useRana();
   const load = useCallback(async (signal: AbortSignal) => item(await call('products/' + key(id), { signal })), [call, id]);
   const query = useQuery(load, {});
-  return <SafeAreaView style={[styles.page, { direction: rtl ? 'rtl' : 'ltr' }]}>
+  return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
     {(query.busy || !!query.error || !query.data.id) && <Top title={t('product')} />}
     <Result {...query} empty={!query.data.id ? t('no_products') : undefined}>
       <ProductContent key={productKey(query.data)} product={query.data} refreshing={query.busy} reload={query.reload} />
@@ -504,7 +504,7 @@ const catalog = StyleSheet.create({
   activeDot: { width: 13, backgroundColor: colors.gold },
   horizontal: { gap: 10, paddingVertical: 3 },
   horizontalEnd: { flexGrow: 1, justifyContent: 'flex-end' },
-  leftToRight: { direction: 'ltr' },
+  leftToRight: directionStyle('ltr'),
   grid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 12 },
   product: { width: '48%', backgroundColor: colors.white, overflow: 'hidden' },
   narrow: { width: 115, height: 165, overflow: 'hidden' },

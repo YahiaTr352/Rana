@@ -7,7 +7,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { RanaProvider, useRana } from '../lib/state';
-import { art } from '../components/ui';
+import { art, directionStyle } from '../components/ui';
 import PushRegistration from '../components/push';
 
 export function Splash() {
@@ -28,14 +28,15 @@ function Root() {
   });
   if (!ready || (!loaded && !fontError)) return <Splash />;
   const direction = rtl ? 'rtl' : 'ltr';
+  const webDirection = Platform.OS === 'web' ? { dir: direction } : {};
   return <View style={styles.background}>
-    <View style={[styles.app, { direction }]}>
+    <View {...webDirection} style={[styles.app, directionStyle(direction)]}>
       <StatusBar style="dark" />
       <LocaleDirContext.Provider value={direction}>
         <Stack screenOptions={{
           headerShown: false,
           animation: rtl ? 'slide_from_left' : 'slide_from_right',
-          contentStyle: { backgroundColor: '#FFFFFF', direction },
+          contentStyle: { backgroundColor: '#FFFFFF', ...directionStyle(direction) },
         }} />
       </LocaleDirContext.Provider>
       <PushRegistration />

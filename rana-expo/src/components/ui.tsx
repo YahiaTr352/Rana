@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import {
-  ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
   View, type TextInputProps, type TextProps, type ViewStyle, type StyleProp, useWindowDimensions,
 } from 'react-native';
 import { Image, type ImageSource, type ImageStyle } from 'expo-image';
@@ -59,9 +59,13 @@ export function Label({ style, weight = 'regular', ...props }: TextProps & { wei
   return <Text {...props} style={[styles.label, { fontFamily: family, textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />;
 }
 
+export function directionStyle(direction: 'rtl' | 'ltr'): ViewStyle & { writingDirection?: 'rtl' | 'ltr' } {
+  return Platform.OS === 'web' ? { writingDirection: direction } : { direction };
+}
+
 export function RowView({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { rtl } = useRana();
-  return <View style={[styles.row, { direction: rtl ? 'rtl' : 'ltr' }, style]}>{children}</View>;
+  return <View style={[styles.row, directionStyle(rtl ? 'rtl' : 'ltr'), style]}>{children}</View>;
 }
 
 export function Icon({ name, size = 22, color = colors.black }: {
@@ -118,7 +122,7 @@ export function Field({ label, secret, style, ...props }: TextInputProps & { lab
         secureTextEntry={secret && !visible} autoCapitalize={props.autoCapitalize ?? 'none'}
         style={[styles.input, {
           fontFamily: language === 'en' ? 'RobotoRegular' : 'CairoRegular',
-          direction, writingDirection: direction, textAlign: rtl ? 'right' : 'left',
+          ...directionStyle(direction), writingDirection: direction, textAlign: rtl ? 'right' : 'left',
         }, props.multiline && styles.multiline, style]} />
       {secret && <IconButton name={visible ? 'eye-outline' : 'eye-off-outline'} label={t(visible ? 'hide_password' : 'show_password')} onPress={() => show(!visible)} />}
     </RowView>

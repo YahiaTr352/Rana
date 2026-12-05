@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ApiError, item, record, str } from '../lib/api';
 import { useAction } from '../lib/query';
 import { useRana } from '../lib/state';
-import { Button, Choice, Field, Heading, IconButton, Label, Notice, RowView, TextButton, colors, styles } from '../components/ui';
+import { Button, Choice, directionStyle, Field, Heading, IconButton, Label, Notice, RowView, TextButton, colors, styles } from '../components/ui';
 
 const validEmail = (text: string) => /^\S+@\S+\.\S+$/.test(text);
 let passwordRecovery: { email: string; code: string } | undefined;
@@ -15,7 +15,7 @@ function AuthPage({ title, subtitle, children, back = false }: {
 }) {
   const { rtl, t } = useRana();
   const { height } = useWindowDimensions();
-  return <SafeAreaView style={[styles.page, { direction: rtl ? 'rtl' : 'ltr' }]}>
+  return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.form, { paddingTop: back ? 24 : height * 0.12 }]}>
       {back && <View style={{ marginBottom: height * 0.05 }}>
         <IconButton name={rtl ? 'arrow-forward' : 'arrow-back'} label={t('back')}
@@ -225,8 +225,8 @@ const auth = StyleSheet.create({
   fields: { gap: 16 },
   separator: { marginVertical: 3 },
   bottom: { marginTop: 18, alignItems: 'center' },
-  code: { direction: 'ltr', marginHorizontal: 12 },
-  codeBoxes: { direction: 'ltr', flexDirection: 'row', gap: 6, justifyContent: 'center' },
+  code: { ...directionStyle('ltr'), marginHorizontal: 12 },
+  codeBoxes: { ...directionStyle('ltr'), flexDirection: 'row', gap: 6, justifyContent: 'center' },
   digit: { flex: 1, maxWidth: 60, height: 60, borderWidth: 1, borderColor: colors.black, justifyContent: 'center', alignItems: 'center' },
   digitEntered: { borderColor: colors.gold },
   digitText: { fontSize: 18, textAlign: 'center', writingDirection: 'ltr' },

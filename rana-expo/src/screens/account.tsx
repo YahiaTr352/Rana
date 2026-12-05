@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { art, Button, Choice, colors, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
+import { art, Button, Choice, colors, directionStyle, Field, Icon, IconButton, Label, MenuItem, Notice, Page, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
 import { ShopFeedback, useShopFeedback } from '../components/shop-feedback';
 import { backendUrl, htmlText, item, key, type Language, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
@@ -84,7 +84,7 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
         <Label style={[drawer.optionText, active && { color: colors.gold }]}>{label}</Label>
       </RowView>
     </Pressable>;
-  return <SafeAreaView style={[styles.page, { direction }]}>
+  return <SafeAreaView style={[styles.page, directionStyle(direction)]}>
     {standalone && <Top title={t('menu')} />}
     <ScrollView keyboardShouldPersistTaps="handled">
       <RowView style={drawer.header}>
@@ -108,7 +108,7 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
       {menuRow(t(session ? 'Logout' : 'Login'), art.logout, logout)}
     </ScrollView>
     <Modal transparent visible={!!dialog} animationType="fade" onRequestClose={() => setDialog(undefined)}>
-      <View style={[drawer.overlay, { direction }]}>
+      <View style={[drawer.overlay, directionStyle(direction)]}>
         <View accessibilityViewIsModal style={drawer.dialog}>
           <View style={drawer.close}><IconButton name="close" label={t('close')} onPress={() => setDialog(undefined)} /></View>
           <Label style={drawer.dialogTitle} weight="bold">{t('drawer_' + dialog)}</Label>

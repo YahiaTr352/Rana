@@ -4,7 +4,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { clamp, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRana } from '../lib/state';
-import { colors, Icon, Label, Photo } from './ui';
+import { colors, directionStyle, Icon, Label, Photo } from './ui';
 
 function ZoomablePhoto({ value }: { value: string }) {
   const { width, height } = useWindowDimensions();
@@ -55,7 +55,7 @@ export function ProductGallery({ photos, initialIndex, onClose }: { photos: stri
   const next = index < photos.length - 1;
   return <Modal animationType="fade" onRequestClose={onClose}>
     <GestureHandlerRootView style={gallery.root}>
-      <SafeAreaView accessibilityViewIsModal style={[gallery.root, { direction: rtl ? 'rtl' : 'ltr' }]}>
+      <SafeAreaView accessibilityViewIsModal style={[gallery.root, directionStyle(rtl ? 'rtl' : 'ltr')]}>
         <View style={gallery.content}>
           <ZoomablePhoto value={photos[index]} key={index} />
           <Pressable accessibilityRole="button" accessibilityLabel={t('close')} onPress={onClose} style={gallery.close}>

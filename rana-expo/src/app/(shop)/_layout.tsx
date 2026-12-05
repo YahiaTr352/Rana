@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import Drawer from 'expo-router/drawer';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { ShopFeedback } from '../../components/shop-feedback';
+import { directionStyle } from '../../components/ui';
 import { ShopMenu } from '../../screens/account';
 import { useRana } from '../../lib/state';
 
@@ -20,7 +21,7 @@ export default function ShopLayout() {
       screenOptions={{
         headerShown: false,
         drawerPosition: rtl ? 'right' : 'left',
-        drawerStyle: [styles.drawer, { direction, width: Math.min(304, width - 56) }],
+        drawerStyle: [styles.drawer, directionStyle(direction), { width: Math.min(304, width - 56) }],
         drawerType: 'front',
         overlayColor: 'rgba(0, 0, 0, 0.54)',
       }}>

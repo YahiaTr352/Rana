@@ -4,7 +4,7 @@ import { router, Tabs, useFocusEffect } from 'expo-router';
 import { useDrawerStatus } from 'expo-router/drawer';
 import { Animated, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { art, colors, Label, RowView } from '../../../components/ui';
+import { art, colors, directionStyle, Label, RowView } from '../../../components/ui';
 import { useShopFeedback } from '../../../components/shop-feedback';
 import { item } from '../../../lib/api';
 import { useQuery } from '../../../lib/query';
@@ -67,8 +67,8 @@ export default function ShopTabs() {
     return () => listener.remove();
   }, [drawerStatus, show, t]));
 
-  return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.background, { direction }]}>
-    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.white, direction } }} tabBar={({ navigation, state }) =>
+  return <SafeAreaView edges={['top', 'left', 'right']} style={[styles.background, directionStyle(direction)]}>
+    <Tabs backBehavior="none" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.white, ...directionStyle(direction) } }} tabBar={({ navigation, state }) =>
       <SafeAreaView edges={['bottom']} style={styles.bar}>
         <RowView style={styles.tabs}>{tabs.map(tab => {
           const route = state.routes.find(entry => entry.name === tab.name);
