@@ -203,16 +203,15 @@ export function Profile() {
         </View>)}
       </RowView>
       <View style={account.profileDivider} />
-      <View style={[account.profileCard, account.profileShortcuts]}>
-        {[accountLinks.slice(0, 3), accountLinks.slice(3)].map(group => <RowView key={group[0].label} style={account.shortcutsRow}>
-          {group.map(entry => <Pressable key={entry.label} accessibilityRole="button" accessibilityLabel={t(entry.label)} style={account.shortcut}
-            onPress={() => router.navigate(entry.route)}>
-            <Image source={entry.icon} style={account.shortcutIcon} contentFit="contain" />
-            <Label style={account.center}>{t(entry.label)}</Label>
-          </Pressable>)}
-        </RowView>)}
-      </View>
+      <Reveal delay={70}>
+        <View style={[account.profileCard, account.profileLinks]}>
+          <Display style={account.groupTitle}>{t('account_activity')}</Display>
+          {accountLinks.map(entry => <MenuItem key={entry.label} title={t(entry.label)} icon={entry.icon}
+            onPress={() => router.navigate(entry.route)} />)}
+        </View>
+      </Reveal>
       <View style={account.profileCard}>
+        <Display style={account.groupTitle}>{t('settings')}</Display>
         <MenuItem title={t('language')} icon={art.setting} onPress={() => setDialog('language')} />
         <MenuItem title={t('currency')} icon={art.currency} onPress={() => setDialog('currency')} />
         <MenuItem title={t('Logout')} icon={art.logout} onPress={() => setDialog('logout')} />
@@ -622,10 +621,8 @@ const account = StyleSheet.create({
   count: { fontSize: 24, lineHeight: 31, color: colors.gold, textAlign: 'center' },
   profileDivider: { backgroundColor: colors.border, height: 1, marginHorizontal: 18, marginVertical: 16 },
   profileCard: { marginHorizontal: 18, padding: 12, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
-  profileShortcuts: { marginBottom: 14, gap: 9 },
-  shortcutsRow: { justifyContent: 'space-around', alignItems: 'stretch', gap: 0 },
-  shortcut: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingVertical: 8, paddingHorizontal: 4, gap: 6 },
-  shortcutIcon: { width: 22, height: 24 },
+  profileLinks: { marginBottom: 14 },
+  groupTitle: { fontSize: 22, lineHeight: 32, marginHorizontal: 9, marginBottom: 5 },
   center: { textAlign: 'center' },
   empty: { alignItems: 'center', borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 23, gap: 15 },
   savedGrid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },

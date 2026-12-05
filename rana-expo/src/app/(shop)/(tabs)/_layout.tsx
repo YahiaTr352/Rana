@@ -15,7 +15,7 @@ const tabs = [
   { name: 'discover', label: 'discover_tab', icon: 'compass-outline', selected: 'compass' },
   { name: 'favorites', label: 'favorite', icon: 'heart-outline', selected: 'heart' },
   { name: 'cart', label: 'cart', icon: 'bag-outline', selected: 'bag' },
-  { name: 'profile', label: 'Profile', icon: 'person-outline', selected: 'person' },
+  { name: 'profile', label: 'profile_tab', icon: 'person-outline', selected: 'person' },
 ] as const;
 
 export const unstable_settings = { initialRouteName: 'home' };

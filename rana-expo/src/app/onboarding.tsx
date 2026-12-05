@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BrandMark, Reveal } from '../components/editorial';
+import { BrandMark, MotionPhoto, Reveal } from '../components/editorial';
 import { art, Button, colors, directionStyle, Display, Icon, Label, RowView } from '../components/ui';
 import { useRana } from '../lib/state';
 
@@ -48,15 +46,12 @@ export default function Onboarding() {
     <ScrollView style={intro.scroll} contentContainerStyle={intro.container} keyboardShouldPersistTaps="handled">
       <GestureDetector gesture={gesture} touchAction="pan-y">
         <View style={[intro.frame, { height: photoHeight }]}>
-          <Animated.View key={slide.image} style={StyleSheet.absoluteFill}
-            entering={FadeIn.duration(400).easing(Easing.out(Easing.cubic)).reduceMotion(ReduceMotion.System)}>
-            <Image source={slide.image} contentFit="cover" contentPosition={{ left: '50%', top: '15%' }} style={StyleSheet.absoluteFill} />
-          </Animated.View>
+          <MotionPhoto key={slide.image} source={slide.image} top="15%" />
           <View pointerEvents="none" style={intro.imageOutline} />
         </View>
       </GestureDetector>
       <View style={intro.details}>
-        <Reveal key={slide.title}>
+        <Reveal key={slide.title} delay={70}>
           <Display style={[intro.title, compact && intro.compactTitle]}>{t(slide.title)}</Display>
           <Label style={intro.description}>{t(slide.body)}</Label>
         </Reveal>
@@ -100,7 +95,7 @@ const intro = StyleSheet.create({
   skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 5 },
   skipText: { color: '#EBDACC', fontSize: 12 },
   frame: { marginHorizontal: 16, overflow: 'hidden', borderRadius: 24, backgroundColor: colors.black },
-  imageOutline: { ...StyleSheet.absoluteFill, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF40' },
+  imageOutline: { position: 'absolute', top: 9, end: 9, bottom: 9, start: 9, borderRadius: 18, borderWidth: 1, borderColor: '#FFF0D66B' },
   details: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 5 },
   title: { color: colors.white, fontSize: 35, lineHeight: 46 },
   compactTitle: { fontSize: 30, lineHeight: 39 },

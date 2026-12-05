@@ -110,13 +110,26 @@ function CartContent() {
     query.reload();
   });
   const items = query.data.items;
+  const empty = !query.busy && !query.error && !items.length;
   return <View style={styles.page}>
     <Display style={checkout.title}>{t('shopping_cart')}</Display>
     <ScrollView style={styles.flex} contentContainerStyle={checkout.cartList} keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
     {!!action.error && !deleting && <Notice message={action.error} error />}
     {!!notice && <Notice message={notice} />}
-    <Result {...query} empty={!items.length ? t('empty_cart') : undefined}>
+    <Result {...query}>
+      {empty && <Reveal>
+        <View style={checkout.emptyCart}>
+          <View style={checkout.emptyPhotoFrame}>
+            <Image source={art.editorialDetail} contentFit="cover" style={StyleSheet.absoluteFill} />
+            <View style={checkout.emptyBadge}><Icon name="bag-handle-outline" size={23} color={colors.champagne} /></View>
+          </View>
+          <View style={checkout.emptyBody}>
+            <Display style={checkout.emptyTitle}>{t('empty_cart')}</Display>
+            <Button title={t('shop_collections')} onPress={() => router.navigate('/discover')} />
+          </View>
+        </View>
+      </Reveal>}
       {items.map((entry, index) => {
         const quantity = Number(entry.quantity) || 1;
         const title = str(entry.product_name ?? record(entry.product).name);
@@ -151,7 +164,7 @@ function CartContent() {
       })}
     </Result>
     </ScrollView>
-    <View style={checkout.cartFooter}>
+    {!empty && <View style={checkout.cartFooter}>
       {!query.busy && !query.error && items.length > 0 && <RowView style={checkout.coupon}>
         {query.data.summary.coupon_applied ? <>
           <Label style={styles.flex}>{str(query.data.summary.coupon_code)}</Label>
@@ -172,7 +185,7 @@ function CartContent() {
       </RowView>
       <Button title={t('proceed_to_shipping')} disabled={query.busy || !!query.error || !items.length || action.busy}
         onPress={() => router.push('/shipment')} />
-    </View>
+    </View>}
     <Modal visible={!!deleting} transparent animationType="fade" onRequestClose={() => setDeleting(undefined)}>
       <View style={[checkout.overlay, directionStyle(rtl ? 'rtl' : 'ltr')]}>
         <View accessibilityViewIsModal style={checkout.dialog}>
@@ -348,6 +361,11 @@ const checkout = StyleSheet.create({
   title: { fontSize: 27, lineHeight: 38, textAlign: 'center', paddingVertical: 11, borderBottomWidth: 1,
     borderColor: colors.border, backgroundColor: colors.white },
   cartList: { flexGrow: 1, paddingBottom: 10 },
+  emptyCart: { margin: 18, marginTop: 5, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
+  emptyPhotoFrame: { width: '100%', aspectRatio: 1.95, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
+  emptyBadge: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.espresso, alignItems: 'center', justifyContent: 'center' },
+  emptyBody: { padding: 16, gap: 14 },
+  emptyTitle: { textAlign: 'center', fontSize: 27, lineHeight: 37 },
   cartItem: { minHeight: 110, paddingHorizontal: 10, paddingVertical: 10, marginHorizontal: 18, marginTop: 10,
     borderRadius: 17, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
   cartProduct: { flex: 1 },
