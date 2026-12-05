@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { BrandMark, Reveal } from '../components/editorial';
 import { ShimmerBlock, ShimmerGroup } from '../components/shimmer';
 import { art, Button, Choice, colors, directionStyle, Display, Field, Icon, IconButton, Label, MenuItem, Notice, Page, PaginationStatus, Photo, Result, RowView, styles, TextButton, Top } from '../components/ui';
@@ -379,8 +380,55 @@ export function DeleteAccount() {
   return <RequireAccount><DeleteAccountContent /></RequireAccount>;
 }
 
+function FavoriteCard({ product, wide, busy, remove }: {
+  product: Row; wide: boolean; busy: boolean; remove: (id: unknown) => void;
+}) {
+  const { t, rtl, currencyText } = useRana();
+  const reduceMotion = useReducedMotion();
+  const photoScale = useSharedValue(1);
+  const photoMotion = useAnimatedStyle(() => ({ transform: [{ scale: photoScale.get() }] }));
+  const title = str(product.name, t('product'));
+  const category = str(product.category);
+  const rating = Number(product.rate ?? product.rating);
+  const price = currencyText(product.base_price);
+
+  return <View style={[favorites.card, wide && favorites.wideCard, directionStyle(rtl ? 'rtl' : 'ltr')]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={price} style={styles.flex}
+      onPressIn={() => { if (!reduceMotion) photoScale.set(withTiming(1.055, { duration: 210 })); }}
+      onPressOut={() => { if (!reduceMotion) photoScale.set(withTiming(1, { duration: 235 })); }}
+      onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(product.id) } })}>
+      <View style={favorites.photoFrame}>
+        <Animated.View style={[StyleSheet.absoluteFill, photoMotion]}>
+          <Photo value={product.thumbnail_image} style={favorites.photo} catalogMedia />
+        </Animated.View>
+        {Number.isFinite(rating) && rating > 0 && <RowView style={favorites.rating}>
+          <Icon name="star" color={colors.gold} size={11} />
+          <Label weight="bold" style={favorites.ratingText}>{rating.toFixed(1)}</Label>
+        </RowView>}
+      </View>
+      <View style={favorites.details}>
+        {!!category && <Label numberOfLines={1} style={favorites.category}>{category}</Label>}
+        <Label weight="bold" numberOfLines={2} style={favorites.name}>{title}</Label>
+      </View>
+      <RowView style={favorites.footer}>
+        <Label weight="bold" style={favorites.price}>{price}</Label>
+        <View style={favorites.arrow}>
+          <Icon name={rtl ? 'arrow-back-outline' : 'arrow-forward-outline'} color={colors.espresso} size={15} />
+        </View>
+      </RowView>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('remove') + ' ' + title}
+      accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => remove(product.id)}
+      style={({ pressed }) => [favorites.remove, pressed && favorites.removePressed]}>
+      <Icon name="heart" color={colors.rose} size={18} />
+    </Pressable>
+  </View>;
+}
+
 function FavoritesContent() {
-  const { t, call, changed, revision, currencyText } = useRana();
+  const { t, rtl, language, call, changed, revision } = useRana();
+  const { width } = useWindowDimensions();
+  const wide = width >= 720;
   const request = useCallback((page: number, signal: AbortSignal) => call('wishlists', { signal, query: { page } }), [call]);
   const query = useScrollPages(request, revision);
   const action = useAction();
@@ -388,55 +436,42 @@ function FavoritesContent() {
     await call('wishlists-remove-product', { query: { product_id: str(id) } });
     changed();
   });
-  return <ScrollView contentContainerStyle={styles.body} {...query.scrollEvents} scrollEventThrottle={16}
+  const total = new Intl.NumberFormat(language).format(Number(query.meta.total ?? query.items.length));
+  return <ScrollView contentContainerStyle={[styles.body, favorites.body]} {...query.scrollEvents} scrollEventThrottle={16}
     refreshControl={<RefreshControl refreshing={query.busy && !!query.items.length} onRefresh={query.reload} tintColor={colors.gold} />}>
-    <Display>{t('favorite')}</Display>
+    <RowView style={favorites.heading}>
+      <Display style={favorites.title}>{t('favorite')}</Display>
+      {!query.busy && !query.error && <View style={[favorites.count, directionStyle(rtl ? 'rtl' : 'ltr')]} accessible
+        aria-label={t('saved_items') + ' ' + total}>
+        <Icon name="heart-outline" color={colors.espresso} size={14} />
+        <Label weight="bold" style={favorites.countText}>{total}</Label>
+      </View>}
+    </RowView>
     {!!action.error && <Notice message={action.error} error />}
-    {query.busy ? <ShimmerGroup style={account.savedSkeleton}>
-      {[0, 1, 2, 3].map(index => <View key={index} style={account.savedItem}>
-        <ShimmerBlock style={account.savedPhoto} />
-        <View style={account.savedDetails}>
-          <ShimmerBlock style={account.savedSkeletonName} />
-          <ShimmerBlock style={account.savedSkeletonPrice} />
+    {query.busy ? <ShimmerGroup style={[favorites.grid, directionStyle(rtl ? 'rtl' : 'ltr')]}>
+      {Array.from({ length: wide ? 6 : 4 }, (_, index) => <View key={index} style={[favorites.card, wide && favorites.wideCard]}>
+        <ShimmerBlock style={favorites.photoFrame} />
+        <View style={favorites.details}>
+          <ShimmerBlock style={favorites.skeletonCategory} />
+          <ShimmerBlock style={favorites.skeletonName} />
         </View>
+        <RowView style={favorites.footer}>
+          <ShimmerBlock style={favorites.skeletonPrice} />
+          <ShimmerBlock style={favorites.skeletonArrow} />
+        </RowView>
       </View>)}
     </ShimmerGroup> : <Result {...query}>
       {!query.items.length && <View style={account.empty}>
-        <Icon name="heart-outline" color={colors.gold} size={32} />
+        <View style={favorites.emptyIcon}><Icon name="heart-outline" color={colors.espresso} size={27} /></View>
         <Label style={account.center}>{t('no_favorites')}</Label>
-        <Button title={t('shop_collections')} outline onPress={() => router.navigate('/discover')} />
+        <Button title={t('shop_collections')} onPress={() => router.navigate('/discover')} />
       </View>}
-      <RowView style={account.savedGrid}>
-      {query.items.map(entry => {
-        const product = record(entry.product ?? entry);
-        const title = str(product.name);
-        const category = str(product.category);
-        const rating = Number(product.rate ?? product.rating);
-        return <View key={str(entry.id ?? product.id)} style={account.savedItem}>
-          <Pressable accessibilityRole="button" accessibilityLabel={title}
-            style={({ pressed }) => [styles.flex, pressed && styles.faded]}
-            onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(product.id) } })}>
-            <Photo value={product.thumbnail_image} style={account.savedPhoto} catalogMedia />
-            <View style={account.savedDetails}>
-              {!!category && <Label numberOfLines={1} style={account.savedCategory}>{category}</Label>}
-              <Label weight="medium" numberOfLines={2} style={account.savedName}>{title}</Label>
-              <RowView style={account.savedMeta}>
-                <Label weight="bold" style={account.savedPrice}>{currencyText(product.base_price)}</Label>
-                {rating > 0 && <RowView style={account.savedRating}>
-                  <Icon name="star" color={colors.gold} size={11} />
-                  <Label style={account.savedCategory}>{rating.toFixed(1)}</Label>
-                </RowView>}
-              </RowView>
-            </View>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('remove') + ' ' + title}
-            accessibilityState={{ disabled: action.busy }} disabled={action.busy}
-            style={({ pressed }) => [account.savedRemove, pressed && styles.faded]} onPress={() => remove(product.id)}>
-            <Icon name="heart" color={colors.red} size={19} />
-          </Pressable>
-        </View>;
-      })}
-      </RowView>
+      {!!query.items.length && <RowView style={favorites.grid}>
+        {query.items.map(entry => {
+          const product = record(entry.product ?? entry);
+          return <FavoriteCard key={str(entry.id ?? product.id)} product={product} wide={wide} busy={action.busy} remove={remove} />;
+        })}
+      </RowView>}
     </Result>}
     <PaginationStatus {...query.next} />
   </ScrollView>;
@@ -707,22 +742,41 @@ const account = StyleSheet.create({
   groupTitle: { fontSize: 22, lineHeight: 32, marginHorizontal: 9, marginBottom: 5 },
   center: { textAlign: 'center' },
   empty: { alignItems: 'center', borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, padding: 23, gap: 15 },
-  savedGrid: { flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'stretch', rowGap: 14 },
-  savedSkeleton: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
-  savedItem: { width: '48%', borderRadius: 21, padding: 5, overflow: 'hidden',
-    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
-  savedPhoto: { width: '100%', aspectRatio: 0.81, borderRadius: 16, backgroundColor: colors.paper },
-  savedDetails: { flex: 1, paddingHorizontal: 7, paddingTop: 8, paddingBottom: 5, gap: 4 },
-  savedCategory: { color: colors.muted, fontSize: 11, lineHeight: 15 },
-  savedName: { flex: 1, fontSize: 13, lineHeight: 19 },
-  savedMeta: { flexWrap: 'wrap', justifyContent: 'space-between', paddingTop: 4, gap: 4 },
-  savedPrice: { color: colors.espresso, fontSize: 13 },
-  savedRating: { gap: 3 },
-  savedRemove: { position: 'absolute', top: 10, end: 10, width: 44, height: 44, borderRadius: 24,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
-  savedSkeletonName: { height: 13, width: '78%', marginVertical: 3 },
-  savedSkeletonPrice: { height: 11, width: '45%', marginVertical: 3 },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0005', padding: 20 },
   dialog: { width: '100%', maxWidth: 460, padding: 20, gap: 10, borderRadius: 12, backgroundColor: colors.white },
   coupon: { backgroundColor: '#FAF6EF' },
+});
+
+const favorites = StyleSheet.create({
+  body: { width: '100%', maxWidth: 1030, alignSelf: 'center', paddingHorizontal: 16, gap: 16 },
+  heading: { minHeight: 55, paddingBottom: 10, justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  title: { fontSize: 30, lineHeight: 42, flexShrink: 1 },
+  count: { minHeight: 33, minWidth: 55, borderRadius: 19, paddingHorizontal: 10, gap: 6,
+    backgroundColor: colors.paper, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  countText: { color: colors.espresso, fontSize: 12, lineHeight: 19 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', justifyContent: 'flex-start', gap: 0, rowGap: 14, columnGap: '3.4%' },
+  card: { width: '48.3%', borderRadius: 20, overflow: 'hidden', borderWidth: 1,
+    borderColor: colors.border, backgroundColor: colors.white },
+  wideCard: { width: '31.05%' },
+  photoFrame: { width: '100%', aspectRatio: 0.86, overflow: 'hidden', borderRadius: 0, backgroundColor: colors.paper },
+  photo: { width: '100%', height: '100%' },
+  rating: { position: 'absolute', bottom: 8, start: 8, minHeight: 24, gap: 4, paddingHorizontal: 7,
+    borderRadius: 14, backgroundColor: colors.white },
+  ratingText: { color: colors.espresso, fontSize: 10, lineHeight: 16 },
+  details: { flexGrow: 1, minHeight: 69, paddingHorizontal: 10, paddingTop: 9, paddingBottom: 8, gap: 3 },
+  category: { color: colors.gold, fontSize: 10, lineHeight: 15 },
+  name: { fontSize: 12, lineHeight: 18 },
+  footer: { marginHorizontal: 10, paddingVertical: 7, borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border, minHeight: 44, justifyContent: 'space-between', gap: 4 },
+  price: { color: colors.espresso, fontSize: 13, lineHeight: 19, flexShrink: 1 },
+  arrow: { width: 29, height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose },
+  remove: { position: 'absolute', top: 8, end: 8, width: 44, height: 44, borderRadius: 22, borderWidth: 1,
+    borderColor: '#FFFFFF66', justifyContent: 'center', alignItems: 'center', backgroundColor: colors.espresso },
+  removePressed: { backgroundColor: '#604650', transform: [{ scale: 0.92 }] },
+  emptyIcon: { width: 57, height: 57, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose },
+  skeletonCategory: { height: 9, width: '47%', marginBottom: 3 },
+  skeletonName: { height: 13, width: '78%' },
+  skeletonPrice: { height: 12, width: '45%' },
+  skeletonArrow: { width: 29, height: 29, borderRadius: 15 },
 });
