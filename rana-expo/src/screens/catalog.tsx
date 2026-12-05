@@ -18,6 +18,39 @@ const sections = [
   { key: 'latest', title: 'new_products', path: 'products/new-arrived' },
 ];
 
+const skeletonImage = require('../../assets/images/loading.gif');
+
+function HomeSection({ title, onPress, children }: { title: string; onPress?: () => void; children: React.ReactNode }) {
+  const { t } = useRana();
+  const heading = <RowView style={catalog.homeHeading}>
+    <Label weight="bold" style={catalog.homeTitle}>{title}</Label>
+    {onPress && <Label style={catalog.viewAll}>{t('view_all')}</Label>}
+  </RowView>;
+  return <View style={catalog.homeSection}>
+    {onPress ? <Pressable accessibilityRole="button" accessibilityLabel={title + ', ' + t('view_all')} onPress={onPress}>
+      {heading}
+    </Pressable> : heading}
+    {children}
+  </View>;
+}
+
+function HomeSkeleton() {
+  const { t } = useRana();
+  return <View accessibilityLabel={t('loading')} accessibilityState={{ busy: true }}>
+    <Image source={skeletonImage} contentFit="fill" style={catalog.sliderSkeleton} />
+    <HomeSection title={t('categories')}>
+      <RowView style={catalog.categorySkeleton}>{[0, 1, 2].map(index =>
+        <Image key={index} source={skeletonImage} contentFit="fill" style={catalog.circle} />)}</RowView>
+    </HomeSection>
+    {sections.slice(0, 2).map(section => <HomeSection key={section.key} title={t(section.title)}>
+      <View style={catalog.homeProductList}>
+        <Horizontal>{[0, 1, 2].map(index =>
+          <Image key={index} source={skeletonImage} contentFit="fill" style={catalog.narrow} />)}</Horizontal>
+      </View>
+    </HomeSection>)}
+  </View>;
+}
+
 const productKey = (product: Row) => str(product.id) || str(product.slug);
 const showProduct = (product: Row) => {
   const id = productKey(product);
@@ -74,7 +107,7 @@ function CategoryTile({ entry, small = false, onPress }: { entry: Row; small?: b
   const title = str(entry.name ?? entry.title);
   return <Pressable accessibilityRole="button" accessibilityLabel={title} style={small ? catalog.circleTile : catalog.tile} onPress={onPress}>
     <Photo value={entry.banner ?? entry.icon ?? entry.logo ?? entry.image ?? entry.photo ?? entry.avatar} style={small ? catalog.circle : catalog.tileImage} fit={small ? 'cover' : 'contain'} catalogMedia />
-    <Label numberOfLines={2} style={catalog.center} weight="medium">{title}</Label>
+    <Label numberOfLines={small ? 1 : 2} style={small ? catalog.homeCategoryTitle : catalog.center} weight={small ? 'regular' : 'medium'}>{title}</Label>
   </Pressable>;
 }
 
@@ -84,7 +117,9 @@ function sliders(value: Row): Row[] {
 
 function Carousel({ images }: { images: Row[] }) {
   const window = useWindowDimensions();
-  const width = Math.min(window.width, 600) - 40;
+  const viewport = Math.min(window.width, 600);
+  const width = Math.round(viewport * 0.9);
+  const inset = (viewport - width) / 2;
   const [active, setActive] = useState(0);
   const slider = useRef<ComponentRef<typeof ScrollView>>(null);
   const activeIndex = useRef(0);
@@ -101,8 +136,8 @@ function Carousel({ images }: { images: Row[] }) {
   }, [images.length, offsetFor, rtl]);
   if (!images.length) return null;
   return <View style={catalog.carousel}>
-    <ScrollView ref={slider} horizontal pagingEnabled snapToInterval={width} showsHorizontalScrollIndicator={false} scrollEventThrottle={80}
-      style={catalog.leftToRight} contentContainerStyle={catalog.leftToRight}
+    <ScrollView ref={slider} horizontal snapToInterval={width} decelerationRate="fast" showsHorizontalScrollIndicator={false} scrollEventThrottle={80}
+      style={catalog.leftToRight} contentContainerStyle={[catalog.leftToRight, { paddingHorizontal: inset }]}
       onContentSizeChange={contentWidth => {
         if (initialized.current || contentWidth < width) return;
         initialized.current = true;
@@ -149,27 +184,33 @@ export function Home() {
       <Image source={art.logo} style={{ width: 55, height: 55 }} contentFit="contain" />
       <Label style={[styles.flex, catalog.welcome]} weight="medium">{t('welcome')}</Label>
       <Pressable accessibilityRole="button" accessibilityLabel={t('menu')} onPress={() => navigation.openDrawer()} style={catalog.headerButton}>
-        <Image source={art.category} style={catalog.headerIcon} contentFit="contain" />
+        <Image source={art.category} style={catalog.drawerIcon} contentFit="contain" />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t('notifications')} style={catalog.headerButton}
         onPress={() => session ? router.push('/notifications') : show(t('login_required'))}>
         <Image source={art.notificationHome} style={catalog.headerIcon} contentFit="contain" />
       </Pressable>
     </RowView>
-    <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
-      <Result {...query}>
+    <ScrollView contentContainerStyle={catalog.homeBody} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
+      {query.busy ? <HomeSkeleton /> : <Result {...query}>
         <Carousel key={language} images={sliderData ? sliders(sliderData) : []} />
-        <Section title={t('categories')} action={() => router.push('/categories')}>
-          {categories ? <Horizontal>{rows(categories).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
-            onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal> :
+        <HomeSection title={t('categories')} onPress={() => router.push('/categories')}>
+          {categories ? <View style={catalog.homeCategoryList}><Horizontal>{rows(categories).slice(0, 4).map(entry => <CategoryTile key={str(entry.id)} entry={entry} small
+            onPress={() => router.push({ pathname: '/products', params: { category: str(entry.id), title: str(entry.name) } })} />)}</Horizontal></View> :
             <Notice message={t('request_failed')} retry={query.reload} error />}
-        </Section>
-        {sections.map((section, index) => <Section key={section.key} title={t(section.title)} action={section.key === 'latest' ? () => router.push('/products') : undefined}>
-          {products[index] ? section.key === 'latest' ? <ProductGrid products={rows(products[index])} /> :
-            <Horizontal>{rows(products[index]).map(product => <ProductCard key={productKey(product)} product={product} narrow />)}</Horizontal> :
-            <Notice message={t('request_failed')} retry={query.reload} error />}
-        </Section>)}
-      </Result>
+        </HomeSection>
+        {sections.map((section, index) => {
+          const response = products[index];
+          const entries = rows(response);
+          if (response && !entries.length && section.key !== 'latest') return null;
+          return <HomeSection key={section.key} title={t(section.title)} onPress={section.key === 'latest' ? () => router.push('/products') : undefined}>
+            <View style={catalog.homeProductList}>{response
+              ? section.key === 'latest' ? <ProductGrid products={entries} />
+                : <Horizontal>{entries.map(product => <ProductCard key={productKey(product)} product={product} narrow />)}</Horizontal>
+              : <Notice message={t('request_failed')} retry={query.reload} error />}</View>
+          </HomeSection>;
+        })}
+      </Result>}
     </ScrollView>
   </View>;
 }
@@ -497,7 +538,18 @@ const catalog = StyleSheet.create({
   header: { paddingHorizontal: 15, marginTop: 20, marginBottom: 20 },
   welcome: { fontSize: 20, lineHeight: 28 },
   headerButton: { width: 32, height: 42, justifyContent: 'center', alignItems: 'center' },
-  headerIcon: { width: 24, height: 24 },
+  headerIcon: { width: 21, height: 23 },
+  drawerIcon: { width: 18, height: 18 },
+  homeBody: { paddingBottom: 30 },
+  homeHeading: { minHeight: 31, justifyContent: 'space-between', paddingHorizontal: 15 },
+  homeTitle: { fontSize: 18, lineHeight: 23 },
+  homeSection: { marginTop: 12, gap: 5 },
+  viewAll: { fontSize: 12, color: '#606060' },
+  homeCategoryList: { paddingHorizontal: 10, minHeight: 100 },
+  homeCategoryTitle: { textAlign: 'center', color: '#606060' },
+  homeProductList: { paddingHorizontal: 15 },
+  categorySkeleton: { height: 100, justifyContent: 'space-around', alignItems: 'flex-start', paddingTop: 8 },
+  sliderSkeleton: { height: 122, width: '90%', alignSelf: 'center' },
   carousel: { gap: 7 },
   dots: { flexDirection: 'row', gap: 5, alignSelf: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
@@ -516,7 +568,7 @@ const catalog = StyleSheet.create({
   discount: { position: 'absolute', top: 8, start: 8, backgroundColor: colors.gold, paddingHorizontal: 5, borderRadius: 4 },
   slash: { textDecorationLine: 'line-through', color: colors.subtle },
   circleTile: { width: 90, gap: 6, alignItems: 'center' },
-  circle: { width: 66, height: 66, borderRadius: 5, backgroundColor: colors.background },
+  circle: { width: 66, height: 66, backgroundColor: colors.background },
   categoryLabel: { textAlign: 'center', fontSize: 11, color: colors.gold },
   center: { textAlign: 'center' },
   tile: { width: '48%', gap: 7, alignItems: 'center', borderWidth: 1, borderColor: colors.border, padding: 10, borderRadius: 10 },

@@ -5,7 +5,7 @@ import { LocaleDirContext } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RanaProvider, useRana } from '../lib/state';
 import { art, directionStyle } from '../components/ui';
 import PushRegistration from '../components/push';
@@ -18,6 +18,7 @@ export function Splash() {
 
 function Root() {
   const { ready, rtl } = useRana();
+  const { top } = useSafeAreaInsets();
   const [loaded, fontError] = useFonts({
     CairoRegular: require('../../assets/fonts/Cairo-Regular.ttf'),
     CairoMedium: require('../../assets/fonts/Cairo-Medium.ttf'),
@@ -31,7 +32,7 @@ function Root() {
   const webDirection = Platform.OS === 'web' ? { dir: direction } : {};
   return <View style={styles.background}>
     <View {...webDirection} style={[styles.app, directionStyle(direction)]}>
-      <StatusBar style="dark" />
+      <StatusBar style={Platform.OS === 'android' ? 'light' : 'dark'} />
       <LocaleDirContext.Provider value={direction}>
         <Stack screenOptions={{
           headerShown: false,
@@ -40,6 +41,7 @@ function Root() {
         }} />
       </LocaleDirContext.Provider>
       <PushRegistration />
+      {Platform.OS === 'android' && <View pointerEvents="none" style={[styles.statusBar, { height: top }]} />}
     </View>
   </View>;
 }
@@ -56,4 +58,5 @@ const styles = StyleSheet.create({
   app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 600 : undefined, backgroundColor: '#FFFFFF' },
   splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000' },
   splashLogo: { width: 250, height: 300 },
+  statusBar: { position: 'absolute', top: 0, width: '100%', backgroundColor: '#333333' },
 });

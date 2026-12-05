@@ -45,6 +45,7 @@ export const art = {
   notificationDrawer: require('../../assets/icons/notificatiionDrawer.svg'),
   notificationHome: require('../../assets/icons/notifications.svg'),
   order: require('../../assets/icons/order_icon.svg'),
+  returned: require('../../assets/icons/cancel_order_icon.svg'),
   profile: require('../../assets/icons/profile.svg'),
   search: require('../../assets/icons/search_icon.svg'),
   setting: require('../../assets/icons/setting_icon.svg'),
@@ -109,15 +110,17 @@ export function TextButton({ title, onPress, disabled }: { title: string; onPres
   </Pressable>;
 }
 
-export function Field({ label, secret, style, ...props }: TextInputProps & { label: string; secret?: boolean }) {
+export function Field({ label, secret, hideLabel, borderless, style, ...props }: TextInputProps & {
+  label: string; secret?: boolean; hideLabel?: boolean; borderless?: boolean;
+}) {
   const { t, rtl, language } = useRana();
   const [visible, show] = useState(false);
   const keyboard = props.keyboardType ?? 'default';
   const leftToRight = secret || ['email-address', 'phone-pad', 'number-pad', 'decimal-pad', 'url'].includes(keyboard);
   const direction = rtl && !leftToRight ? 'rtl' : 'ltr';
   return <View style={styles.field}>
-    <Label weight="medium">{label}</Label>
-    <RowView style={styles.inputBox}>
+    {!hideLabel && <Label weight="medium">{label}</Label>}
+    <RowView style={borderless ? undefined : styles.inputBox}>
       <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.subtle}
         secureTextEntry={secret && !visible} autoCapitalize={props.autoCapitalize ?? 'none'}
         style={[styles.input, {

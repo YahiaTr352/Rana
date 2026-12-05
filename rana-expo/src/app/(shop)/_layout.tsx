@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import Drawer from 'expo-router/drawer';
+import Drawer, { type DrawerContentComponentProps, useDrawerStatus } from 'expo-router/drawer';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { ShopFeedback } from '../../components/shop-feedback';
 import { directionStyle } from '../../components/ui';
@@ -8,20 +8,25 @@ import { useRana } from '../../lib/state';
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
+function DrawerMenu({ navigation }: DrawerContentComponentProps) {
+  const open = useDrawerStatus() === 'open';
+  return <ShopMenu hidden={!open} close={() => navigation.closeDrawer()} home={() => {
+    navigation.closeDrawer();
+    router.navigate('/home');
+  }} />;
+}
+
 export default function ShopLayout() {
   const { rtl } = useRana();
   const { width } = useWindowDimensions();
   const direction = rtl ? 'rtl' : 'ltr';
   return <ShopFeedback>
     <Drawer
-      drawerContent={({ navigation }) => <ShopMenu close={() => navigation.closeDrawer()} home={() => {
-        navigation.closeDrawer();
-        router.navigate('/home');
-      }} />}
+      drawerContent={props => <DrawerMenu {...props} />}
       screenOptions={{
         headerShown: false,
         drawerPosition: rtl ? 'right' : 'left',
-        drawerStyle: [styles.drawer, directionStyle(direction), { width: Math.min(304, width - 56) }],
+        drawerStyle: [styles.drawer, directionStyle(direction), { width: Math.min(304, width) }],
         drawerType: 'front',
         overlayColor: 'rgba(0, 0, 0, 0.54)',
       }}>

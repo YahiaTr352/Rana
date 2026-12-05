@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { art, Button, Choice, colors, Field, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
+import { art, Button, colors, directionStyle, Field, Icon, IconButton, Label, Notice, Page, Photo, Result, RowView, Section, styles, TextButton } from '../components/ui';
 import { item, key, record, type Row, rows, str } from '../lib/api';
 import { useAction, useQuery } from '../lib/query';
 import { useRana } from '../lib/state';
@@ -17,6 +17,11 @@ export function openCheckout(value: unknown) {
   if (destination.protocol !== 'https:' || destination.hostname !== 'checkout.stripe.com') throw Error('payment_unavailable');
   paymentUrl = destination.href;
   router.push('/payment');
+}
+
+function cartItems(cart: Row) {
+  const groups = Array.isArray(cart.data) ? cart.data.flat(1).map(record) : [];
+  return groups.flatMap(entry => Array.isArray(entry.cart_items) ? rows(entry.cart_items) : entry.id ? [entry] : []);
 }
 
 function Total({ cart }: { cart: Row }) {
@@ -49,15 +54,16 @@ export function OrderLine({ title, image, detail, children, onPress }: {
 }
 
 function CartContent() {
-  const { call, t, revision, changed, currencyText } = useRana();
+  const { call, t, revision, changed, currencyText, rtl } = useRana();
+  const { height } = useWindowDimensions();
   const [coupon, setCoupon] = useState('');
   const [notice, setNotice] = useState('');
+  const [deleting, setDeleting] = useState<Row>();
   const action = useAction();
   const load = useCallback(async (signal: AbortSignal) => {
     const [cart, summary] = await Promise.all([call('carts', { body: {}, signal }), call('cart-summary', { signal })]);
-    const groups = Array.isArray(cart.data) ? cart.data.flat(1).map(record) : [];
     return {
-      items: groups.flatMap(entry => Array.isArray(entry.cart_items) ? rows(entry.cart_items) : entry.id ? [entry] : []),
+      items: cartItems(cart),
       summary: item(summary),
     };
   }, [call]);
@@ -72,6 +78,7 @@ function CartContent() {
   const remove = (entry: Row) => void action.run(async () => {
     setNotice('');
     await call('carts/' + key(entry.id), { method: 'DELETE' });
+    setDeleting(undefined);
     changed();
   });
   const applyCoupon = (removeCoupon = false) => void action.run(async () => {
@@ -82,38 +89,83 @@ function CartContent() {
     query.reload();
   });
   const items = query.data.items;
-  return <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
-    <Label weight="bold" style={checkout.title}>{t('cart')}</Label>
-    {!!action.error && <Notice message={action.error} error />}
+  return <View style={styles.page}>
+    <Label weight="medium" style={checkout.title}>{t('shopping_cart')}</Label>
+    <ScrollView style={styles.flex} contentContainerStyle={checkout.cartList} keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={query.busy} onRefresh={query.reload} />}>
+    {!!action.error && !deleting && <Notice message={action.error} error />}
     {!!notice && <Notice message={notice} />}
     <Result {...query} empty={!items.length ? t('empty_cart') : undefined}>
-      {items.map(entry => {
+      {items.map((entry, index) => {
         const quantity = Number(entry.quantity) || 1;
-        const details = [str(entry.variation), currencyText(entry.price)].filter(Boolean).join(' • ');
-        return <OrderLine key={str(entry.id)} title={str(entry.product_name ?? record(entry.product).name)}
-          image={entry.product_thumbnail_image ?? record(entry.product).image} detail={details}
-          onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(entry.product_id) } })}>
-          <RowView>
-            <IconButton name="remove-circle-outline" label={t('less')} onPress={() => change(entry, quantity - 1)} />
-            <Label>{quantity}</Label>
-            <IconButton name="add-circle-outline" label={t('more')} onPress={() => change(entry, quantity + 1)} />
-            <IconButton name="trash-outline" color={colors.red} label={t('remove')} onPress={() => remove(entry)} />
+        const title = str(entry.product_name ?? record(entry.product).name);
+        return <View key={str(entry.id)}>
+          {index > 0 && <View style={checkout.separator} />}
+          <RowView style={checkout.cartItem}>
+            <Pressable accessibilityRole="button" accessibilityLabel={title} style={checkout.cartProduct}
+              onPress={() => router.push({ pathname: '/product/[id]', params: { id: str(entry.product_id) } })}>
+              <RowView>
+                <Photo value={entry.product_thumbnail_image ?? record(entry.product).image}
+                  style={[checkout.cartPhoto, { height: Math.min(140, height * 0.15) }]} catalogMedia />
+                <View style={[styles.flex, checkout.cartText]}>
+                  {!!str(entry.category) && <Label style={styles.muted}>{str(entry.category)}</Label>}
+                  <Label weight="medium" numberOfLines={2}>{title}</Label>
+                  {!!str(entry.variation) && <Label style={styles.muted} numberOfLines={1}>{str(entry.variation)}</Label>}
+                  <Label weight="bold" style={checkout.gold}>{currencyText(entry.price)}</Label>
+                </View>
+              </RowView>
+            </Pressable>
+            <View style={checkout.quantity}>
+              <IconButton name="add-outline" label={t('more')} onPress={() => change(entry, quantity + 1)} />
+              <Label style={checkout.quantityText}>{quantity}</Label>
+              <IconButton name="remove-outline" label={t('less')} onPress={() => {
+                if (quantity === 1) {
+                  action.setError('');
+                  setDeleting(entry);
+                } else change(entry, quantity - 1);
+              }} />
+            </View>
           </RowView>
-        </OrderLine>;
+        </View>;
       })}
-      <Section title={t('coupon')}>
+    </Result>
+    </ScrollView>
+    <View style={checkout.cartFooter}>
+      {!query.busy && !query.error && items.length > 0 && <RowView style={checkout.coupon}>
         {query.data.summary.coupon_applied ? <>
-          <Label>{str(query.data.summary.coupon_code)}</Label>
+          <Label style={styles.flex}>{str(query.data.summary.coupon_code)}</Label>
           <Button title={t('remove_coupon')} outline loading={action.busy} onPress={() => applyCoupon(true)} />
         </> : <>
-          <Field label={t('coupon_code')} value={coupon} onChangeText={setCoupon} onSubmitEditing={() => applyCoupon()} />
-          <Button title={t('apply')} outline loading={action.busy} onPress={() => applyCoupon()} />
+          <View style={styles.flex}>
+            <Field label={t('coupon_code')} hideLabel borderless placeholder={t('coupon_code')} value={coupon}
+              onChangeText={setCoupon} onSubmitEditing={() => applyCoupon()} />
+          </View>
+          <Button title={t('apply')} style={checkout.applyCoupon} loading={action.busy} onPress={() => applyCoupon()} />
         </>}
-      </Section>
-      <Total cart={query.data.summary} />
-      <Button title={t('checkout')} disabled={action.busy} onPress={() => router.push('/shipment')} />
-    </Result>
-  </ScrollView>;
+      </RowView>}
+      <RowView style={checkout.cartTotal}>
+        <Label style={styles.muted}>{t('total')}</Label>
+        {query.busy
+          ? <View style={checkout.pricePlaceholder} />
+          : <Label weight="medium" style={checkout.cartPrice}>{currencyText(query.data.summary.sub_total ?? 0)}</Label>}
+      </RowView>
+      <Button title={t('proceed_to_shipping')} disabled={query.busy || !!query.error || !items.length || action.busy}
+        onPress={() => router.push('/shipment')} />
+    </View>
+    <Modal visible={!!deleting} transparent animationType="fade" onRequestClose={() => setDeleting(undefined)}>
+      <View style={[checkout.overlay, directionStyle(rtl ? 'rtl' : 'ltr')]}>
+        <View accessibilityViewIsModal style={checkout.dialog}>
+          <Label weight="medium" style={checkout.dialogTitle}>{t('remove_cart_item')}</Label>
+          <Label style={checkout.center}>{t('remove_cart_item_description')}</Label>
+          {!!action.error && <Notice message={action.error} error />}
+          <RowView>
+            <Button title={t('cancel')} outline style={styles.flex} onPress={() => setDeleting(undefined)} />
+            <Button title={t('confirm')} style={styles.flex} loading={action.busy} onPress={() => { if (deleting) remove(deleting); }} />
+          </RowView>
+        </View>
+      </View>
+    </Modal>
+  </View>;
 }
 
 export function Cart() {
@@ -150,7 +202,7 @@ function ShipmentContent() {
   });
   return <Page title={t('shipping_address')} refreshing={query.busy} reload={query.reload}>
     <Result {...query} empty={!query.data.length ? t('no_addresses') : undefined}>
-      {query.data.map(address => <Pressable accessibilityRole="radio" accessibilityState={{ checked: str(address.id) === active }}
+      {query.data.map(address => <Pressable accessibilityRole="radio" aria-checked={str(address.id) === active}
         key={str(address.id)} style={[styles.panel, str(address.id) === active && styles.choiceActive]} onPress={() => select(str(address.id))}>
         <AddressInfo address={address} />
       </Pressable>)}
@@ -181,11 +233,21 @@ function ShippingMethodContent() {
   });
   return <Page title={t('shipping_information')}>
     <Result {...query} empty={!query.data.length ? t('no_shipping') : undefined}>
+      <Label weight="bold">{t('choose_delivery_type')}</Label>
       {query.data.map(method => {
         const value = str(method.value);
         const price = currencyText(prices[value]);
-        return <Choice key={value} label={[str(method.name), price].filter(Boolean).join('  ')}
-          active={active === value} onPress={() => select(value)} />;
+        const label = [str(method.name), price].filter(Boolean).join('  ');
+        const checked = active === value;
+        return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={label}
+          aria-checked={checked} onPress={() => select(value)}>
+          <RowView style={[checkout.shippingOption, checked && checkout.shippingSelected]}>
+            <Icon name={checked ? 'radio-button-on' : 'radio-button-off'} color={checked ? colors.gold : colors.blueGray} size={18} />
+            {!!str(method.logo) && <Photo value={method.logo} style={checkout.carrierLogo} fit="contain" catalogMedia />}
+            <Label weight="bold" style={styles.flex}>{str(method.name)}</Label>
+            {!!price && <Label weight="bold">{price}</Label>}
+          </RowView>
+        </Pressable>;
       })}
       {!!action.error && <Notice message={action.error} error />}
       <Button title={t('next')} disabled={!active} loading={action.busy} onPress={submit} />
@@ -198,9 +260,12 @@ export function ShippingMethod() {
 }
 
 function SummaryContent() {
-  const { call, t, changed } = useRana();
-  const load = useCallback(async (signal: AbortSignal) => item(await call('cart-summary', { signal })), [call]);
-  const query = useQuery(load, {});
+  const { call, t, changed, currencyText } = useRana();
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [cart, summary] = await Promise.all([call('carts', { body: {}, signal }), call('cart-summary', { signal })]);
+    return { items: cartItems(cart), totals: item(summary) };
+  }, [call]);
+  const query = useQuery(load, { items: [] as Row[], totals: {} as Row });
   const action = useAction();
   const submit = () => void action.run(async () => {
     try {
@@ -215,13 +280,20 @@ function SummaryContent() {
   });
   return <Page title={t('order_summary')}>
     <Result {...query}>
-      <Total cart={query.data} />
+      {!!query.data.items.length && <Section title={t('products')}>
+        {query.data.items.map(entry => <RowView key={str(entry.id)} style={checkout.summaryItem}>
+          <Photo value={entry.product_thumbnail_image ?? record(entry.product).image} style={checkout.summaryPhoto} catalogMedia />
+          <Label style={styles.flex} numberOfLines={2}>{str(entry.product_name ?? record(entry.product).name)}</Label>
+          <Label style={checkout.gold}>{currencyText(Number(entry.price) * Number(entry.quantity))}</Label>
+        </RowView>)}
+      </Section>}
+      <Total cart={query.data.totals} />
       <Section title={t('payment_method')}><RowView style={styles.panel}>
         <Image source={art.stripe} contentFit="contain" style={{ width: 52, height: 26 }} />
         <Label weight="medium">Stripe</Label>
       </RowView></Section>
       {!!action.error && <Notice message={action.error} error />}
-      <Button title={t('pay')} loading={action.busy} disabled={!(Number(query.data.grand_total) > 0)} onPress={submit} />
+      <Button title={t('pay')} loading={action.busy} disabled={!(Number(query.data.totals.grand_total) > 0)} onPress={submit} />
     </Result>
   </Page>;
 }
@@ -243,5 +315,29 @@ export function PaymentDone() {
 const checkout = StyleSheet.create({
   between: { justifyContent: 'space-between' },
   thumbnail: { width: 82, height: 88, borderRadius: 8, backgroundColor: colors.background },
-  title: { fontSize: 19, marginVertical: 6 },
+  title: { fontSize: 18, textAlign: 'center', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  cartList: { flexGrow: 1, paddingBottom: 10 },
+  cartItem: { minHeight: 110, paddingHorizontal: 16, paddingVertical: 10 },
+  cartProduct: { flex: 1 },
+  cartPhoto: { width: 100, backgroundColor: colors.background },
+  cartText: { gap: 4 },
+  quantity: { alignItems: 'center' },
+  quantityText: { textAlign: 'center' },
+  separator: { height: 10, backgroundColor: '#E8E8E8' },
+  cartFooter: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 15, gap: 15 },
+  coupon: { borderColor: colors.blueGray, borderWidth: StyleSheet.hairlineWidth, gap: 0 },
+  applyCoupon: { borderRadius: 0, minHeight: 50, paddingHorizontal: 10 },
+  cartTotal: { minHeight: 50, paddingHorizontal: 15, justifyContent: 'space-between', backgroundColor: colors.background },
+  gold: { color: colors.gold },
+  cartPrice: { color: colors.gold, fontSize: 20 },
+  pricePlaceholder: { width: 70, height: 25, backgroundColor: colors.border },
+  overlay: { flex: 1, backgroundColor: '#00000045', justifyContent: 'center', paddingHorizontal: 40 },
+  dialog: { backgroundColor: colors.white, padding: 16, gap: 16, borderRadius: 10, width: '100%', maxWidth: 350, alignSelf: 'center' },
+  dialogTitle: { fontSize: 18, textAlign: 'center' },
+  center: { textAlign: 'center' },
+  shippingOption: { borderWidth: 1, borderColor: colors.border, borderRadius: 5, padding: 10, minHeight: 64 },
+  shippingSelected: { borderColor: colors.gold },
+  carrierLogo: { width: 35, height: 35 },
+  summaryItem: { marginBottom: 10 },
+  summaryPhoto: { width: 50, height: 56 },
 });

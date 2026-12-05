@@ -20,24 +20,23 @@ const settings = [
   { label: 'support', icon: art.support, route: '/support' },
 ] as const;
 const accountLinks = [
-  { label: 'edit_profile', icon: art.edit, route: '/edit-profile' },
   { label: 'addresses', icon: art.address, route: '/addresses' },
   { label: 'orders', icon: art.order, route: '/orders' },
-  { label: 'returned_orders', icon: art.order, route: '/returns' },
-  { label: 'coupons', icon: art.coupon, route: '/coupons' },
+  { label: 'favorite', icon: art.heart, route: '/favorites' },
+  { label: 'notifications', icon: art.notification, route: '/notifications' },
+  { label: 'cart', icon: art.shopping, route: '/cart' },
+  { label: 'returned_orders', icon: art.returned, route: '/returns' },
 ] as const;
 
 const drawerLanguages: [Language, string][] = [['de', 'Deutsch'], ['ar', 'العربية'], ['en', 'English']];
+type AccountDialogKind = 'language' | 'currency' | 'logout';
 
-export function ShopMenu({ close, home, standalone = false }: { close: () => void; home: () => void; standalone?: boolean }) {
-  const { t, rtl, session, language, setLanguage, setSession, currency, currencies, setCurrency, call } = useRana();
+export function ShopMenu({ close, home, hidden = false, standalone = false }: {
+  close: () => void; home: () => void; hidden?: boolean; standalone?: boolean;
+}) {
+  const { t, rtl, session } = useRana();
   const show = useShopFeedback();
-  const [dialog, setDialog] = useState<'language' | 'currency' | 'logout'>();
-  const action = useAction();
-  const direction = rtl ? 'rtl' : 'ltr';
-  const loadCurrencies = useCallback(async (signal: AbortSignal) =>
-    dialog === 'currency' && !currencies.length ? rows(await call('currencies', { signal })) : currencies, [call, currencies, dialog]);
-  const currencyQuery = useQuery(loadCurrencies, currencies);
+  const [dialog, setDialog] = useState<AccountDialogKind>();
 
   const open = (route: '/products' | '/brands' | '/notifications' | '/coupons' | '/support' | '/faq', accountOnly = false) => {
     if (accountOnly && !session) {
@@ -51,25 +50,10 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
     close();
     setDialog(kind);
   };
-  const choose = (save: Promise<void>) => {
-    setDialog(undefined);
-    void save.then(home);
-  };
-  const logout = () => {
-    if (session) {
-      setDialog('logout');
-    } else {
-      close();
-      router.replace('/login');
-    }
-  };
-  const confirmLogout = () => void action.run(async () => {
-    await call('auth/logout');
-    await setSession(null);
-    setDialog(undefined);
+  const goToLogin = () => {
     close();
     router.replace('/login');
-  });
+  };
   const menuRow = (label: string, icon: number, onPress: () => void) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
       <RowView style={drawer.item}>
@@ -77,16 +61,10 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
         <Label style={drawer.title}>{label}</Label>
       </RowView>
     </Pressable>;
-  const option = (label: string, active: boolean, onPress: () => void) =>
-    <Pressable accessibilityRole="radio" aria-checked={active} key={label} onPress={onPress}>
-      <RowView style={drawer.option}>
-        {active && <Icon name="checkmark" size={15} color={colors.gold} />}
-        <Label style={[drawer.optionText, active && { color: colors.gold }]}>{label}</Label>
-      </RowView>
-    </Pressable>;
-  return <SafeAreaView style={[styles.page, directionStyle(direction)]}>
+  return <SafeAreaView style={[styles.page, directionStyle(rtl ? 'rtl' : 'ltr')]}>
     {standalone && <Top title={t('menu')} />}
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <ScrollView keyboardShouldPersistTaps="handled" aria-hidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
       <RowView style={drawer.header}>
         <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={drawer.avatar} />
         <View style={styles.flex}>
@@ -101,21 +79,50 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
       {menuRow(t('notifications'), art.notificationDrawer, () => open('/notifications', true))}
       {menuRow(t('language'), art.setting, () => preference('language'))}
       {menuRow(t('currency'), art.currency, () => preference('currency'))}
-      {menuRow(t('coupons'), art.coupon, () => open('/coupons', true))}
+      {menuRow(t('all_coupons'), art.coupon, () => open('/coupons', true))}
       {menuRow(t('support'), art.support, () => open('/support', true))}
-      {menuRow(t('faq'), art.faq, () => open('/faq', true))}
+      {menuRow(t('common_question'), art.faq, () => open('/faq', true))}
       <View style={drawer.separator} />
-      {menuRow(t(session ? 'Logout' : 'Login'), art.logout, logout)}
+      {menuRow(t(session ? 'Logout' : 'Login'), art.logout, session ? () => setDialog('logout') : goToLogin)}
     </ScrollView>
-    <Modal transparent visible={!!dialog} animationType="fade" onRequestClose={() => setDialog(undefined)}>
-      <View style={[drawer.overlay, directionStyle(direction)]}>
+    {dialog && <AccountDialog kind={dialog} dismiss={() => setDialog(undefined)} onPreference={home} onLogout={goToLogin} />}
+  </SafeAreaView>;
+}
+
+function AccountDialog({ kind, dismiss, onPreference, onLogout }: {
+  kind: AccountDialogKind; dismiss: () => void; onPreference?: () => void; onLogout: () => void;
+}) {
+  const { t, rtl, language, setLanguage, setSession, currency, currencies, setCurrency, call } = useRana();
+  const action = useAction();
+  const loadCurrencies = useCallback(async (signal: AbortSignal) =>
+    kind === 'currency' && !currencies.length ? rows(await call('currencies', { signal })) : currencies, [call, currencies, kind]);
+  const currencyQuery = useQuery(loadCurrencies, currencies);
+  const choose = (save: Promise<void>) => {
+    dismiss();
+    void save.then(onPreference);
+  };
+  const confirmLogout = () => void action.run(async () => {
+    await call('auth/logout');
+    await setSession(null);
+    dismiss();
+    onLogout();
+  });
+  const option = (label: string, active: boolean, onPress: () => void) =>
+    <Pressable accessibilityRole="radio" accessibilityLabel={label} aria-checked={active} key={label} onPress={onPress}>
+      <RowView style={drawer.option}>
+        {active && <Icon name="checkmark" size={15} color={colors.gold} />}
+        <Label style={[drawer.optionText, active && { color: colors.gold }]}>{label}</Label>
+      </RowView>
+    </Pressable>;
+  return <Modal transparent animationType="fade" onRequestClose={dismiss}>
+      <View style={[drawer.overlay, directionStyle(rtl ? 'rtl' : 'ltr')]}>
         <View accessibilityViewIsModal style={drawer.dialog}>
-          <View style={drawer.close}><IconButton name="close" label={t('close')} onPress={() => setDialog(undefined)} /></View>
-          <Label style={drawer.dialogTitle} weight="bold">{t('drawer_' + dialog)}</Label>
-          <Label style={drawer.description}>{t('drawer_' + dialog + '_description')}</Label>
-          {dialog === 'language' && drawerLanguages.map(([code, label]) =>
+          <View style={drawer.close}><IconButton name="close" label={t('close')} onPress={dismiss} /></View>
+          <Label style={drawer.dialogTitle} weight="bold">{t('drawer_' + kind)}</Label>
+          <Label style={drawer.description}>{t('drawer_' + kind + '_description')}</Label>
+          {kind === 'language' && drawerLanguages.map(([code, label]) =>
             option(label, language === code, () => choose(setLanguage(code))))}
-          {dialog === 'currency' && <ScrollView style={drawer.options} keyboardShouldPersistTaps="handled">
+          {kind === 'currency' && <ScrollView style={drawer.options} keyboardShouldPersistTaps="handled">
             <Result {...currencyQuery} empty={!currencies.length && !currencyQuery.data.length ? t('empty_list') : undefined}>
               {(currencies.length ? currencies : currencyQuery.data).map(entry => {
                 const code = str(entry.code);
@@ -123,17 +130,16 @@ export function ShopMenu({ close, home, standalone = false }: { close: () => voi
               })}
             </Result>
           </ScrollView>}
-          {dialog === 'logout' && <>
+          {kind === 'logout' && <>
             {!!action.error && <Notice message={action.error} error />}
             <RowView>
-              <Button title={t('cancel')} outline style={styles.flex} onPress={() => setDialog(undefined)} />
+              <Button title={t('cancel')} outline style={styles.flex} onPress={dismiss} />
               <Button title={t('confirm')} loading={action.busy} style={styles.flex} onPress={confirmLogout} />
             </RowView>
           </>}
         </View>
       </View>
-    </Modal>
-  </SafeAreaView>;
+    </Modal>;
 }
 
 export function Menu() {
@@ -160,46 +166,52 @@ const drawer = StyleSheet.create({
 });
 
 export function Profile() {
-  const { t, session, setSession, call, revision } = useRana();
-  const action = useAction();
+  const { t, session, call, revision } = useRana();
+  const [dialog, setDialog] = useState<AccountDialogKind>();
   const load = useCallback(async (signal: AbortSignal) => session ? item(await call('profile/counters', { signal })) : {}, [call, session]);
   const counters = useQuery(load, {}, revision);
-  const logout = () => void action.run(async () => {
-    await call('auth/logout').catch(() => undefined);
-    await setSession(null);
-    router.replace('/login');
-  });
-  return <ScrollView style={styles.page} contentContainerStyle={styles.body}>
+  const edit = () => router.push('/edit-profile');
+  return <ScrollView style={styles.page} contentContainerStyle={account.profileBody}>
     <RowView style={account.profileHeader}>
       <Photo value={session?.user.avatar_original ?? session?.user.avatar} fallback={art.person} style={account.headerAvatar} />
       <View style={styles.flex}>
-        <Label weight="bold">{str(session?.user.name, t('Profile'))}</Label>
-        {!!session && <Label style={styles.muted} numberOfLines={1}>{str(session.user.email)}</Label>}
+        <Label style={drawer.title}>{str(session?.user.name, t('Profile'))}</Label>
+        {!!session && <Label style={account.profileEmail} numberOfLines={1}>{str(session.user.email)}</Label>}
       </View>
-      {!!session && <TextButton title={t('edit_profile')} onPress={() => router.push('/edit-profile')} />}
+      {!!session && <TextButton title={t('edit_profile')} onPress={edit} />}
     </RowView>
     {session ? <>
       <RowView style={account.counters}>
         {[
-          { key: 'order_count', title: 'orders', route: '/orders' },
-          { key: 'wishlist_item_count', title: 'favorite', route: '/favorites' },
-          { key: 'cart_item_count', title: 'cart', route: '/cart' },
-        ].map(({ key, title, route }) => <Pressable key={key} accessibilityRole="button" style={account.counter}
-          onPress={() => router.navigate(route as '/orders' | '/favorites' | '/cart')}>
-          <Label style={account.count} weight="bold">{str(counters.data[key], '0')}</Label>
+          { key: 'cart_item_count', title: 'cart' },
+          { key: 'wishlist_item_count', title: 'favorite' },
+          { key: 'order_count', title: 'orders' },
+        ].map(({ key, title }) => <View key={key} style={account.counter}>
+          <Label style={account.count} weight="medium">{counters.busy ? '00' : str(counters.data[key], '0')}</Label>
           <Label style={account.center}>{t(title)}</Label>
-        </Pressable>)}
+        </View>)}
       </RowView>
-      {accountLinks.map(entry => <MenuItem key={entry.label} title={t(entry.label)} icon={entry.icon} onPress={() => router.push(entry.route)} />)}
-    </> : <RowView>
+      <View style={account.profileDivider} />
+      <View style={[account.profileCard, account.profileShortcuts]}>
+        {[accountLinks.slice(0, 3), accountLinks.slice(3)].map(group => <RowView key={group[0].label} style={account.shortcutsRow}>
+          {group.map(entry => <Pressable key={entry.label} accessibilityRole="button" accessibilityLabel={t(entry.label)} style={account.shortcut}
+            onPress={() => router.navigate(entry.route)}>
+            <Image source={entry.icon} style={account.shortcutIcon} contentFit="contain" />
+            <Label style={account.center}>{t(entry.label)}</Label>
+          </Pressable>)}
+        </RowView>)}
+      </View>
+      <View style={account.profileCard}>
+        <MenuItem title={t('language')} icon={art.setting} onPress={() => setDialog('language')} />
+        <MenuItem title={t('currency')} icon={art.currency} onPress={() => setDialog('currency')} />
+        <MenuItem title={t('Logout')} icon={art.logout} onPress={() => setDialog('logout')} />
+        <MenuItem title={t('delete_account')} icon={art.delete} onPress={() => router.push('/delete-account')} />
+      </View>
+      {dialog && <AccountDialog kind={dialog} dismiss={() => setDialog(undefined)} onLogout={() => router.replace('/login')} />}
+    </> : <RowView style={styles.body}>
       <Button title={t('Login')} style={styles.flex} onPress={() => router.push('/login')} />
       <Button title={t('Sign Up')} style={styles.flex} outline onPress={() => router.push('/sign-up')} />
     </RowView>}
-    <MenuItem title={t('settings')} icon={art.setting} onPress={() => router.push('/settings')} />
-    {session && <>
-      <MenuItem title={t('Logout')} icon={art.logout} onPress={logout} />
-      {!!action.error && <Notice message={action.error} error />}
-    </>}
   </ScrollView>;
 }
 
@@ -569,13 +581,21 @@ export function Coupons() {
 const account = StyleSheet.create({
   avatar: { width: 55, height: 55, borderRadius: 28 },
   headerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.background },
-  profileHeader: { paddingVertical: 25 },
+  profileBody: { paddingBottom: 24 },
+  profileHeader: { paddingVertical: 25, paddingHorizontal: 20 },
+  profileEmail: { color: colors.blueGray, fontSize: 13 },
   profileHero: { alignItems: 'center', gap: 10, paddingVertical: 22 },
   profileAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: colors.background },
   name: { fontSize: 19, lineHeight: 29 },
-  counters: { justifyContent: 'space-evenly', borderBottomColor: colors.border, borderBottomWidth: 1, paddingVertical: 15 },
-  counter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  count: { color: colors.gold, fontSize: 20 },
+  counters: { paddingHorizontal: 20, marginTop: 10 },
+  counter: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: colors.black, paddingHorizontal: 5, paddingVertical: 12, gap: 6 },
+  count: { fontSize: 17, textAlign: 'center' },
+  profileDivider: { backgroundColor: '#E8E8E8', height: 10, marginTop: 25, marginBottom: 40 },
+  profileCard: { marginHorizontal: 20, padding: 20, borderRadius: 6, backgroundColor: colors.white, boxShadow: '0px 3px 6px #5454540D' },
+  profileShortcuts: { marginBottom: 22, gap: 15 },
+  shortcutsRow: { justifyContent: 'space-around', alignItems: 'stretch', gap: 0 },
+  shortcut: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingVertical: 8, paddingHorizontal: 4, gap: 6 },
+  shortcutIcon: { width: 22, height: 24 },
   center: { textAlign: 'center' },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0005', padding: 20 },
   dialog: { width: '100%', maxWidth: 460, padding: 20, gap: 10, borderRadius: 12, backgroundColor: colors.white },
