@@ -49,11 +49,15 @@ function Total({ cart }: { cart: Row }) {
   const { t, currencyText } = useRana();
   return <View style={styles.panel}>
     {[
-      ['sub_total', 'subtotal'], ['tax', 'tax'], ['shipping_cost', 'shipping'], ['discount', 'discount'], ['grand_total', 'total'],
+      ['sub_total', 'subtotal'], ['tax', 'tax'], ['shipping_cost', 'shipping'], ['discount', 'discount'],
     ].map(([name, label]) => <RowView key={name} style={checkout.between}>
-      <Label weight={name === 'grand_total' ? 'bold' : 'regular'}>{t(label)}</Label>
-      <Label weight={name === 'grand_total' ? 'bold' : 'regular'}>{currencyText(cart[name])}</Label>
+      <Label>{t(label)}</Label>
+      <Label>{currencyText(cart[name])}</Label>
     </RowView>)}
+    <RowView style={checkout.summaryTotal}>
+      <Label weight="bold">{t('total')}</Label>
+      <Label weight="bold" style={checkout.summaryTotalPrice}>{currencyText(cart.grand_total)}</Label>
+    </RowView>
   </View>;
 }
 
@@ -320,7 +324,11 @@ function SummaryContent() {
       {!!query.data.items.length && <Section title={t('products')}>
         {query.data.items.map(entry => <RowView key={str(entry.id)} style={checkout.summaryItem}>
           <Photo value={entry.product_thumbnail_image ?? record(entry.product).image} style={checkout.summaryPhoto} catalogMedia />
-          <Label style={styles.flex} numberOfLines={2}>{str(entry.product_name ?? record(entry.product).name)}</Label>
+          <View style={styles.flex}>
+            <Label weight="medium" numberOfLines={2}>{str(entry.product_name ?? record(entry.product).name)}</Label>
+            {!!str(entry.variation) && <Label style={styles.muted}>{str(entry.variation)}</Label>}
+            <Label style={styles.muted}>{t('quantity')} · {str(entry.quantity)}</Label>
+          </View>
           <Label style={checkout.gold}>{currencyText(Number(entry.price) * Number(entry.quantity))}</Label>
         </RowView>)}
       </Section>}
@@ -349,6 +357,7 @@ export function PaymentDone() {
         <Icon name={success ? 'checkmark' : 'arrow-undo-outline'} color={colors.champagne} size={34} />
       </View>
       <Display style={checkout.resultText}>{t(success ? 'payment_done' : 'payment_canceled')}</Display>
+      {!success && <Label style={checkout.center}>{t('web_payment_status')}</Label>}
     </View></Reveal>
     <Button title={t('orders')} onPress={() => router.replace('/orders')} />
     <TextButton title={t('Home')} onPress={() => router.replace('/home')} />
@@ -357,6 +366,8 @@ export function PaymentDone() {
 
 const checkout = StyleSheet.create({
   between: { justifyContent: 'space-between' },
+  summaryTotal: { justifyContent: 'space-between', marginTop: 5, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  summaryTotalPrice: { color: colors.gold, fontSize: 19, lineHeight: 28 },
   thumbnail: { width: 82, height: 88, borderRadius: 8, backgroundColor: colors.background },
   title: { fontSize: 27, lineHeight: 38, textAlign: 'center', paddingVertical: 11, borderBottomWidth: 1,
     borderColor: colors.border, backgroundColor: colors.white },

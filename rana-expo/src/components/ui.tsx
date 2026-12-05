@@ -1,7 +1,7 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
-  View, type TextInputProps, type TextProps, type ViewStyle, type StyleProp, useWindowDimensions,
+  View, type ScrollViewProps, type TextInputProps, type TextProps, type ViewStyle, type StyleProp, useWindowDimensions,
 } from 'react-native';
 import { Image, type ImageSource, type ImageStyle } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -164,12 +164,14 @@ export function Top({ title, right, onBack }: { title?: string; right?: ReactNod
   </RowView>;
 }
 
-export function Page({ children, title, right, onBack, padded = true, refreshing, reload }: {
+export function Page({ children, title, right, onBack, padded = true, refreshing, reload, scrollRef, onScroll }: {
   children: ReactNode; title?: string; right?: ReactNode; onBack?: () => void; padded?: boolean; refreshing?: boolean; reload?: () => void;
+  scrollRef?: Ref<ScrollView>; onScroll?: ScrollViewProps['onScroll'];
 }) {
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.page}>
     {title !== undefined && <Top title={title} right={right} onBack={onBack} />}
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.grow, padded && styles.body]}
+    <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={onScroll ? 16 : undefined}
+      keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.grow, padded && styles.body]}
       refreshControl={reload && <RefreshControl refreshing={!!refreshing} onRefresh={reload} tintColor={colors.gold} />}>
       {children}
     </ScrollView>
